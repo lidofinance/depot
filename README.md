@@ -4,55 +4,94 @@ Depot builds, tests and launches Lido governance omnibuses. The Solidity vote co
 
 ## Install
 
-Use Node 22 (`nvm use`; run `nvm install` first if the version is missing) and npm. Install the Foundry nightly build that CI uses (`foundryup --install nightly`) for Solidity formatting and library tests; Docker is needed for cross-repository suites.
+Requirements: Node 22 (`.nvmrc`), Foundry nightly, Docker (`omnibus:multi-test` only).
+
+### macOS and Linux
+
+```bash
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+curl -L https://foundry.paradigm.xyz | bash
+# restart the shell
+foundryup --install nightly
+```
+
+Docker:
+
+- Docker Desktop: Memory ≥ 12 GB (the core suite is killed at 8 GB).
+- Apple Silicon: set `IMAGE_PLATFORM_CORE=linux/amd64` and `IMAGE_PLATFORM_STAKING_MODULES=linux/amd64` in `.env`.
+- Docker Engine on Linux, without Docker Desktop: add `ETH_LOCAL_RPC_BIND_IP=0.0.0.0` to `.env`. Depot starts the fork node on `127.0.0.1:8545` and test containers reach it through `host.docker.internal`; Docker Desktop forwards this address to the node, Docker Engine does not, so the node must listen on all interfaces.
+
+### Windows (WSL2)
+
+Follow the section above inside Ubuntu, then:
+
+1. WSL memory: create `%UserProfile%\.wslconfig`, then run `wsl --shutdown` in PowerShell. WSL gets half of the host RAM by default; the core suite is killed at 8 GB.
+   ```ini
+   [wsl2]
+   memory=12GB
+   ```
+2. Keep the repository under `~`, not `/mnt/c`.
+
+### Setup
 
 ```bash
 git submodule update --init
-nvm use
+nvm install
 npm ci
-npx hardhat compile
+cp .env.example .env # set ETH_MAINNET_RPC_URL (archive node), ETH_HOODI_RPC_URL for Hoodi
 ```
 
-Configure the required endpoints and services locally using the documented names in `.env.example`. Keep credentials out of commits. Fork execution needs the selected network's RPC (`ETH_MAINNET_RPC_URL` or `ETH_HOODI_RPC_URL`); authoring and static checks do not require publishing or sending public transactions.
+### Verify the installation
+
+```bash
+npx hardhat compile
+npm run types && npm test && npm run test:sol
+npm run omnibus:test -- _example_tiny_omnibus                     # needs ETH_MAINNET_RPC_URL
+npm run omnibus:multi-test -- _example_tiny_omnibus --repo stonks # needs ETH_MAINNET_RPC_URL and Docker
+```
+
+The last two commands run the example on a fresh mainnet fork: if they start and then fail in a check, the cause may be the current chain state rather than the installation.
+
+Exit 137 or SIGKILL in Docker suites: raise Docker or WSL memory.
 
 ## Write an omnibus
 
 Start with [the writing guide](docs/omnibuses/WRITING_OMNIBUS.md) and [examples catalogue](docs/omnibuses/README.md).
 
-1. Run `npm run omnibus:create` and select the network and name.
-2. Fill the Markdown description with exact actions and DG proposal metadata; put the public IPFS vote text in `<name>.ipfs.md`.
-3. Implement the Solidity calls and TypeScript state/event checks.
-4. Build, validate addresses, and test on the intended fork before deployment or launch.
+1. Run `npm run omnibus:create`: choose the network, enter the omnibus name `<name>` (`yyyy_mm_dd` or `yyyy_mm_dd_suffix`, e.g. `2026_12_01`) and whether the vote upgrades the protocol. It creates `omnibuses/ongoing/<network>/<name>/` with four files:
 
-For agent-assisted work, give the agent this prompt after step 2, replacing `<network>` and `<name>`:
+   | File                 | Content                                                                                                  |
+   | -------------------- | -------------------------------------------------------------------------------------------------------- |
+   | `<name>.md`          | Vote items in execution order with exact addresses and amounts; DG proposal descriptions. Not published. |
+   | `<name>.ipfs.md`     | Public vote text. `omnibus:launch` uploads it to IPFS as is; it cannot change after the launch.          |
+   | `Omnibus_<name>.sol` | Vote contract: the calls of every item from `<name>.md`.                                                 |
+   | `<name>.ts`          | Test wrapper: network, `voteId` after the launch, state and event checks.                                |
+
+2. Fill `<name>.md` and `<name>.ipfs.md`.
+3. Implement `Omnibus_<name>.sol` and `<name>.ts`, by hand or with the agent prompt below.
+4. Build with `npm run omnibus:build -- <name>` and [test](#test-an-omnibus) before deployment or launch. No command checks the addresses: a reviewer other than the author confirms each one against an official source ([Addresses and titles](docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles)).
+
+For agent-assisted work with the [omnibus-writer-sol](.agents/skills/omnibus-writer-sol/SKILL.md) skill, give the agent this prompt after step 2, replacing `<network>` and `<name>`:
 
 ```text
 Use the omnibus-writer-sol skill to implement the omnibus <name> from omnibuses/ongoing/<network>/<name>/<name>.md: write the Solidity contract and the TypeScript test, then build it and run omnibus:test. Ask me about anything the description does not specify; do not deploy or launch.
 ```
 
-The [omnibus-writer-sol](.agents/skills/omnibus-writer-sol/SKILL.md) skill inventories payload inputs and routes to the guide and [helper catalogue](.agents/skills/omnibus-writer-sol/HELPERS.md).
+Use `npm run abi:sync -- <ContractName>` (e.g. `StakingRouter`) when a required ABI/interface is missing or stale; it generates the TypeScript ABI and Solidity interface for that contract. Follow [ABI sync](docs/ABI_SYNC.md) for source selection, proxy handling, filtering and verification. Confirm the intended deployment/version first.
 
-Use `npm run abi:sync -- <Name>` when a required ABI/interface is missing or stale; it generates the TypeScript ABI and Solidity interface for that contract. Follow [ABI sync](docs/ABI_SYNC.md) for source selection, proxy handling, filtering and verification. Confirm the intended deployment/version first; generation is not a request to update every ABI to latest.
-
-## Commands
-
-Run from the repository root; replace `<name>` with the intended omnibus. `<block>` is a block at which the network state matches what the test expects (before the vote executes); without `--fork-block` the latest block is used.
+## Test an omnibus
 
 ```bash
-npm run omnibus:build -- <name>
-npm run omnibus:test -- <name> --fork-block <block>
-npx hardhat omnibus:trace <name>
+npm run omnibus:test -- <name>       # vote, DG proposals and checks on a local fork
+npm run omnibus:multi-test -- <name> # regression suites of other repositories after the vote
+npx hardhat omnibus:trace <name>     # call trace of the vote execution
 ```
 
-Before a PR, run the [verification checklist](AGENTS.md#verification-checklist).
+- `<name>`: the omnibus name given to `omnibus:create`.
+- Fork block: a new fork starts at the latest block; a node already running on port 8545 is reused with its current state. `--fork-block <block>` pins the block for `omnibus:test` and `omnibus:multi-test` (`omnibus:trace` does not accept it); needed only to replay an already executed vote.
+- `--repo core|scripts|dual-governance|staking-modules|stonks` limits multi-test to one repository.
 
-Depot unit and integration tests live under `test/depot/<module>/`; `npm test` is a shortcut for `test:depot:unit`, and `test:all` runs both Depot suites. Integration tests create Hardhat environments in process and need no RPC. `npm run test:sol` runs the Solidity library tests without a fork.
-
-Shared deployed-protocol checks live in `test/protocol/acceptance/` and run through `omnibus:test` after the vote and all DG proposals, before snapshot restore. `test/protocol/snapshot/` holds upgrade snapshot suites that `omnibus:test` runs for `upgrade: true` votes. Per-vote `testVote`/`testProposal` checks stay in `omnibuses/ongoing/<network>/<name>/<name>.ts`.
-
-`omnibus:test` picks its checks by the on-chain state of `voteId`: an executed vote is compared with its contract and checked by `testFinalState` and acceptance; trace is the historical inspection path. See the guide for complete event coverage, snapshots, deployment recording and public lifecycle fields.
-
-Cross-repository tests are described in [the runbook](docs/omnibuses/WRITING_OMNIBUS.md#cross-repository-checks). Build checks, local models and live fork suites provide different evidence; report their results separately.
+Details: [writing guide](docs/omnibuses/WRITING_OMNIBUS.md); Depot's own tests: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Deployment and launch
 
