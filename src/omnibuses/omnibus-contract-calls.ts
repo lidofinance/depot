@@ -1,8 +1,9 @@
-import { Address, decodeFunctionData, getAbiItem, toFunctionSelector } from "viem";
+import { Abi, AbiFunction, Address, decodeFunctionData, getAbiItem, toFunctionSelector } from "viem";
 
 import { IGovernance_ABI } from "@/abi/IGovernance.abi";
 import { EvmScriptParser } from "../aragon-votes-tools";
 import bytes, { HexStrPrefixed } from "../common/bytes";
+import { KnownError } from "../common/errors";
 import { OmnibusBaseContract } from "../contracts";
 import { RpcClient } from "../network";
 import { VoteCall } from "./omnibus-types";
@@ -12,6 +13,20 @@ const SUBMIT_PROPOSAL_SELECTOR = toFunctionSelector(getAbiItem({ abi: IGovernanc
 export interface OmnibusContractCalls {
   calls: VoteCall[];
   evmScript: HexStrPrefixed;
+}
+
+/** A default deployment is compared at one block, so its script must not depend on chain state or time. */
+export function assertPureOmnibusCalls(abi: Abi, contractName: string) {
+  const getOmnibusCalls = abi.find(
+    (abiItem): abiItem is AbiFunction =>
+      abiItem.type === "function" && abiItem.name === "getOmnibusCalls" && abiItem.inputs.length === 0,
+  );
+  if (getOmnibusCalls?.stateMutability !== "pure") {
+    throw new KnownError(
+      `"getOmnibusCalls" of "${contractName}" must be pure; ` +
+        `an omnibus that reads chain state has to deploy its contracts in its "deploy" section`,
+    );
+  }
 }
 
 /**

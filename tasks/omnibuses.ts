@@ -3,8 +3,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EthereumProvider } from "hardhat/types/providers";
+import { Artifact } from "hardhat/types/artifacts";
 import { HardhatRuntimeEnvironment } from "hardhat/types/hre";
-import { Address, formatEther } from "viem";
+import { Abi, Address, formatEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import { castYeaVotes, passAragonVote, setupLdoHolder, startAragonVote } from "@/src/aragon-votes-tools";
@@ -39,7 +40,7 @@ import {
 import { Omnibus } from "@/src/omnibuses";
 import { ProposalStatus } from "@/src/omnibuses/dual-governance";
 import { getGovernanceContracts } from "@/src/omnibuses/governance-contracts";
-import { readOmnibusContractCalls } from "@/src/omnibuses/omnibus-contract-calls";
+import { assertPureOmnibusCalls, readOmnibusContractCalls } from "@/src/omnibuses/omnibus-contract-calls";
 import {
   renderCustomOmnibusDeployment,
   renderDefaultOmnibusDeployment,
@@ -362,11 +363,18 @@ defineTask("omnibus:trace", "Trace the omnibus with given name and shows the exe
       const { name } = taskArgs;
       const omnibus = await loadOmnibus(name);
       const client = await prepareDevRpcClient(omnibus.network, hre);
-      await prepareOmnibus(hre, client, omnibus);
+      await omnibusTaskDeps.assertNodeOnRealChain(client, omnibus.network);
+      // a local deploy mines a block, which the next run on a reused node would reject
+      const snapshotId = await client.snapshot();
+      try {
+        await prepareOmnibus(hre, client, omnibus);
 
-      console.log(`Tracing the omnibus "${name}" on "${omnibus.network}" network\n`);
+        console.log(`Tracing the omnibus "${name}" on "${omnibus.network}" network\n`);
 
-      await omnibus.trace(client);
+        await omnibus.trace(client);
+      } finally {
+        await client.revert(snapshotId);
+      }
     }),
   );
 
@@ -1017,13 +1025,11 @@ export async function prepareOmnibus(
     : await findDefaultOmnibusContractName(omnibus.name);
 
   let deployment = omnibus.getDeployment();
-  if (deployment && Object.keys(deployment).length > 0) {
+  const isRecordedDeployment = !!deployment && Object.keys(deployment).length > 0;
+  if (deployment && isRecordedDeployment) {
     console.log(`Contracts already deployed:`);
     for (const [name, contract] of Object.entries(deployment)) {
       console.log(`  - "${name}" - ${contract.label}[${contract.address}]`);
-    }
-    if (client instanceof DevRpcClient) {
-      await assertLocalSourceMatchesDeployment(hre, client, omnibus, defaultContractName);
     }
   } else if (client instanceof DevRpcClient) {
     if (omnibus.voteId !== undefined) {
@@ -1051,6 +1057,9 @@ export async function prepareOmnibus(
   console.log(fmt.padded(`Loading and validating omnibus calls from the contract...`, 2));
   await omnibus.loadAndValidateOmnibusContractCalls(client);
   console.log(fmt.padded(fmt.success(`Omnibus calls successfully validated`), 2));
+  if (isRecordedDeployment) {
+    await assertLocalSourceMatchesDeployment(hre, client, omnibus, defaultContractName);
+  }
 
   console.log(fmt.padded(`Validating Dual Governance proposal descriptions...`, 2));
   omnibus.validateDgProposalDescriptions(await readOmnibusDescriptionFile(omnibus.name));
@@ -1090,10 +1099,13 @@ async function applyPreviousOmnibuses(
   }
 }
 
-/** Compared by vote calls, not bytecode: shared libraries may change without changing a deployed vote's script. */
+/**
+ * Compared by vote calls, not bytecode: shared libraries may change without changing a deployed vote's script.
+ * On a public network the local copy runs on a blank in-process node, so the signed script does not rest on the RPC.
+ */
 async function assertLocalSourceMatchesDeployment(
   hre: HardhatRuntimeEnvironment,
-  client: DevRpcClient,
+  client: DevRpcClient | RpcClient,
   omnibus: Omnibus,
   defaultContractName: string | undefined,
 ) {
@@ -1109,16 +1121,14 @@ async function assertLocalSourceMatchesDeployment(
   console.log(fmt.padded("Comparing the local contract source with deployment.omnibus...", 3));
   await buildOmnibusContracts(hre, omnibus.name, true);
   const artifact = await hre.artifacts.readArtifact(defaultContractName);
-  const [deployer] = await client.getAccounts();
+  const abi: Abi = artifact.abi;
+  assertPureOmnibusCalls(abi, defaultContractName);
   const recordedContract = omnibus.getOmnibusContract();
-  const recordedCalls = await readOmnibusContractCalls(client, recordedContract);
-  const localCalls = await client.withSnapshot(async () => {
-    const localAddress = await client.deployContract(
-      { abi: artifact.abi, bytecode: bytes.normalize(artifact.bytecode) },
-      { from: deployer },
-    );
-    return readOmnibusContractCalls(client, Omnibus.deployedContract(localAddress));
-  });
+  const recordedCalls = { calls: omnibus.getContractVoteCalls(), evmScript: omnibus.getEvmScript() };
+  const localCalls =
+    client instanceof DevRpcClient
+      ? await client.withSnapshot(() => deployAndReadOmnibusCalls(client, artifact))
+      : await readOmnibusCallsOnBlankNode(hre, omnibus.network, artifact);
   const createSourceMismatchError = (difference: string) =>
     new KnownError(
       `Local contract source differs from deployment.omnibus ${recordedContract.address}: ${difference}. ` +
@@ -1140,6 +1150,31 @@ async function assertLocalSourceMatchesDeployment(
     );
   }
   console.log(fmt.padded(fmt.success("Local contract source matches deployment.omnibus"), 3));
+}
+
+async function deployAndReadOmnibusCalls(client: DevRpcClient, artifact: Artifact) {
+  const [deployer] = await client.getAccounts();
+  const localAddress = await client.deployContract(
+    { abi: artifact.abi, bytecode: bytes.normalize(artifact.bytecode) },
+    { from: deployer },
+  );
+  return readOmnibusContractCalls(client, Omnibus.deployedContract(localAddress));
+}
+
+async function readOmnibusCallsOnBlankNode(hre: HardhatRuntimeEnvironment, network: NetworkName, artifact: Artifact) {
+  const connection = await hre.network.connect({
+    network: "default",
+    override: { chainId: getChainIdByNetworkName(network) },
+  });
+  try {
+    if (connection.networkConfig.type !== "edr-simulated" || connection.networkConfig.forking !== undefined) {
+      throw new Error(`Expected a blank in-process network "default", got "${connection.networkConfig.type}"`);
+    }
+    const blankClient = await createDevRpcClient(network, connection.provider as EthereumProvider);
+    return await deployAndReadOmnibusCalls(blankClient, artifact);
+  } finally {
+    await connection.close();
+  }
 }
 
 async function collectOmnibusSolidityFiles(omnibusDirPath: string): Promise<string[]> {

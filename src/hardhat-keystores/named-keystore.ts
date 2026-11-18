@@ -7,6 +7,9 @@ import { KnownError } from "../common/errors";
 import { Address } from "viem";
 import { PrivateKey } from "../common/types";
 
+// geth's standard scrypt cost; decrypt reads the cost from the file, so older keystores still open
+const SCRYPT_OPTIONS = { n: 262144 };
+
 function assertPassword(password: string) {
   if (password.length === 0) {
     throw new KnownError("Password is empty");
@@ -30,12 +33,12 @@ export class NamedKeystore {
       throw new KnownError(`Invalid private key length`);
     }
     assertPassword(password);
-    return new NamedKeystore(name, await encrypt(privateKey, password));
+    return new NamedKeystore(name, await encrypt(privateKey, password, SCRYPT_OPTIONS));
   }
 
   static async generate(name: string, password: string): Promise<NamedKeystore> {
     assertPassword(password);
-    return new NamedKeystore(name, await encrypt(create().privateKey, password));
+    return new NamedKeystore(name, await encrypt(create().privateKey, password, SCRYPT_OPTIONS));
   }
 
   constructor(name: string, keystore: KeyStore) {

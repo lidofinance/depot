@@ -81,9 +81,9 @@ The task prints which checks ran and which do not apply. Any `voteId` needs a re
 
 ## 5. Configure deployment
 
-The default deployment needs exactly one non-test `.sol` in the omnibus folder, a contract named after that file and a zero-argument constructor. The runner compiles and deploys it on the local fork automatically.
+The default deployment needs exactly one non-test `.sol` in the omnibus folder, a contract named after that file, a zero-argument constructor and a `pure` `getOmnibusCalls`. The runner compiles and deploys it on the local fork automatically.
 
-For constructor arguments or auxiliary contracts, implement `deploy({ deployContract })` and return the vote contract as `omnibus` alongside other handles. A `deployment` mapping supplies already deployed contracts. When `deployment.omnibus` is recorded, test, trace, multi-test and the launch rehearsal compile the local `.sol` on the fork and fail if its EVM script or item titles differ from the recorded contract; omnibuses with their own `deploy()` are not compared. See [the custom-deployment example](../../omnibuses/examples/_example_contract_omnibus/_example_contract_omnibus.ts). Both paths validate the Solidity calls/script and exact DG metadata during preparation.
+For constructor arguments or auxiliary contracts, implement `deploy({ deployContract })` and return the vote contract as `omnibus` alongside other handles. A `deployment` mapping supplies already deployed contracts. When `deployment.omnibus` is recorded, test, trace, multi-test and launch compile the local `.sol` (on the fork, or on a blank in-process node for a broadcast launch) and fail if its EVM script or item titles differ from the recorded contract; omnibuses with their own `deploy()` are not compared. See [the custom-deployment example](../../omnibuses/examples/_example_contract_omnibus/_example_contract_omnibus.ts). Both paths validate the Solidity calls/script and exact DG metadata during preparation.
 
 ## 6. Build and test
 
@@ -149,11 +149,11 @@ npx hardhat omnibus:deploy <name>
 npx hardhat omnibus:launch <name>
 ```
 
-Without `--broadcast` both run only on a hardhat or anvil node at `localhost:$ETH_LOCAL_RPC_PORT` (falling back to the in-process node when nothing listens), send from the selected account by impersonation without unlocking it, and upload nothing to IPFS. With `--broadcast` you type the network name to confirm, `<name>.ipfs.md` is uploaded to IPFS after that, and each transaction hash is printed before sending. After a send error or timeout, check the hash and nonce in an explorer instead of rerunning.
+Without `--broadcast` both run only on a hardhat or anvil node at `localhost:$ETH_LOCAL_RPC_PORT` (falling back to the in-process node when nothing listens), send from the selected account by impersonation without unlocking it, and upload nothing to IPFS. With `--broadcast` launch first compares the recorded contract's script and titles with the reviewed source run on a blank in-process node, so the signed script does not rest on the RPC; you type the network name to confirm, `<name>.ipfs.md` is uploaded to IPFS after that (a CID mismatch aborts), and each transaction hash is printed before sending. After a send error or timeout, check the hash and nonce in an explorer instead of rerunning.
 
 `<name>.ipfs.md` is published verbatim and linked on-chain, so it cannot change after launch; launch, including a rehearsal, refuses a missing, empty or template file. An agent may draft it; the author approves the text before launch.
 
-Before handing over, reconcile the payload with `<name>.md`. The launch rehearsal prints `Omnibus calls` with decoded targets, functions and arguments: map every numbered item of the description to its call and check addresses, amounts and order. Someone other than the contract's author does this (a reviewer or a separate agent without the author's context) and records the item → call table in the PR, with the source of each address ([Addresses and titles](#addresses-and-titles)). Fork tests do not replace it: they check that the calls execute, not that they match the description.
+Before handing over, reconcile the payload with `<name>.md`. The launch rehearsal prints `Omnibus calls` with each item's title, target and raw calldata; `npx hardhat omnibus:trace <name>` decodes the functions and arguments, including the calls inside DG proposals. Map every numbered item of the description to its call and check addresses, amounts and order. Someone other than the contract's author does this (a reviewer or a separate agent without the author's context) and records the item → call table in the PR, with the source of each address ([Addresses and titles](#addresses-and-titles)). Fork tests do not replace it: they check that the calls execute, not that they match the description.
 
 Deploy, launch and trace do not accept `--fork-block`. For a pinned rehearsal, use a local node already at the intended state and keep it alive across commands. Local deployment does not record wrapper addresses; launch can deploy the contract itself. To rehearse reuse, supply `deployment.omnibus` for that same local node.
 

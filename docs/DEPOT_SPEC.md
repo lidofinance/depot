@@ -142,7 +142,7 @@ Several votes of one network can be in progress at once. They are ordered by fol
 
 Test, trace, multi-test and launch start with the same **preparation**, which obtains the vote contract and runs the payload checks:
 
-1. `deployment.omnibus` is recorded: the recorded contract is used. On a fork Depot also builds the local source and requires the same script and titles. The comparison is by script, not bytecode, so a change in a shared library that leaves the script intact does not invalidate a deployment. Omnibuses with a custom `deploy()` are not compared.
+1. `deployment.omnibus` is recorded: the recorded contract is used. Depot also builds the local source and requires the same script and titles: on a fork it deploys it there, on a broadcast launch on a blank in-process node, so the signed script does not rest on the RPC. The comparison is by script, not bytecode, so a change in a shared library that leaves the script intact does not invalidate a deployment. Omnibuses with a custom `deploy()` are not compared.
 2. `voteId` is set without a deployment: refused. A launched vote is tested against its real contract, never a fresh local one.
 3. Neither: the contract is compiled and deployed on the fork. On a real network this is refused.
 
@@ -150,7 +150,7 @@ Test, trace, multi-test and launch start with the same **preparation**, which ob
 
 `omnibus:deploy <name> [--broadcast]` deploys the vote contract. It follows a green `omnibus:test` on the same source.
 
-- **Refused** when a deployment is already recorded, or when the default deployment does not find exactly one `.sol` with a zero-argument constructor. With `--broadcast` it is also refused when the address could not be written into the wrapper; this is checked before any transaction, so a deployment cannot succeed on chain and then fail to be recorded.
+- **Refused** when a deployment is already recorded, or when the default deployment does not find exactly one `.sol` with a zero-argument constructor and a `pure` `getOmnibusCalls`. With `--broadcast` it is also refused when the address could not be written into the wrapper; this is checked before any transaction, so a deployment cannot succeed on chain and then fail to be recorded.
 - **Recorded** after a broadcast: Depot writes `deployment.omnibus` into the wrapper source. For a custom `deploy()` it prints the block for the pilot to paste.
 
 #### Audit

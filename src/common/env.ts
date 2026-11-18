@@ -29,8 +29,11 @@ export const GIT_SHA_CORE = () => process.env.GIT_SHA_CORE || "";
 export const GIT_SHA_STAKING_MODULES = () => process.env.GIT_SHA_STAKING_MODULES || "";
 export const GIT_SHA_STONKS = () => process.env.GIT_SHA_STONKS || "";
 
+// pinned by digest: the node receives the real RPC URL and serves the fork state
 export const HH_NODE_IMAGE = (network: NetworkName) =>
-  `ghcr.io/lidofinance/hardhat-node:2.28.0${network === "hoodi" ? "-hoodi" : ""}`;
+  network === "hoodi"
+    ? "ghcr.io/lidofinance/hardhat-node:2.28.0-hoodi@sha256:356fca785b4eb9ed9dbc138589450ad856ac9ed39767fd1929a82f08b081bb6b"
+    : "ghcr.io/lidofinance/hardhat-node:2.28.0@sha256:a7a55686e5b60143969d75eb0d1276367bd756000b0f4c65213c297f9417851c";
 export const SCRIPTS_IMAGE = () =>
   process.env.SCRIPTS_IMAGE ||
   "ghcr.io/lidofinance/scripts:v22@sha256:a091e1a7997ab51fe2d88a8336ec9baf60d79a8da5bf30cdbc264e6a85129c8b";

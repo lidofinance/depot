@@ -16,7 +16,12 @@ import fmt from "../common/format";
 import { getGovernanceContracts, GovernanceContracts } from "./governance-contracts";
 import { getSubmittedProposalIds } from "./event-helpers";
 import { filterOmnibusTrace } from "./trace-filters";
-import { decodeSubmitProposal, getSubmitProposalCallIndexes, readOmnibusContractCalls } from "./omnibus-contract-calls";
+import {
+  assertPureOmnibusCalls,
+  decodeSubmitProposal,
+  getSubmitProposalCallIndexes,
+  readOmnibusContractCalls,
+} from "./omnibus-contract-calls";
 import { assertDgProposalDescriptions, formatVoteDescription } from "./omnibus-description";
 import { LogCollector } from "./log-collector";
 import { ProposalEvents, VoteEvents } from "./vote-events";
@@ -195,6 +200,7 @@ export class Omnibus<
           `"deploy" section`,
       );
     }
+    assertPureOmnibusCalls(abi, contractName);
 
     const omnibus = await this.#deployContract<OmnibusBaseContract>(
       artifacts,

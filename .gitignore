@@ -28,6 +28,3 @@ etherscan-cache
 .envrc
 cache_forge/
 out_forge/
-
-# written by omnibus:test on every run
-*.evm-script.hex

@@ -235,7 +235,12 @@ export async function runImageInBackground(
   const stdout = getStdout(name);
 
   const images = await docker.listImages();
-  const image = images.find(({ RepoTags }) => RepoTags?.includes(imageName));
+  const [, digest] = imageName.split("@");
+  const image = images.find(
+    ({ RepoTags, RepoDigests }) =>
+      RepoTags?.includes(imageName) ||
+      (digest !== undefined && RepoDigests?.some((repoDigest) => repoDigest.endsWith(`@${digest}`))),
+  );
 
   if (!image) {
     logGreen(`Image for hardhat-node not found locally.`);

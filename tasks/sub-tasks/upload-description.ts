@@ -1,3 +1,4 @@
+import { KnownError } from "@/src/common/errors";
 import prompt from "@/src/common/prompt";
 import { calculateCid, getUrlByCidV1, isCidUploaded } from "@/src/ipfs/utils";
 import { uploadToPinata } from "@/src/ipfs/pinata";
@@ -33,11 +34,12 @@ export const uploadDescription = async (name: string, description: string): Prom
     return;
   }
 
+  // the on-chain link names the local CID, so other pinned bytes leave it dead
   if (cid !== calculatedCid) {
-    await prompt.confirmOrAbort(
-      `Vote description uploaded with error, cid doesn't match. You could upload description later. Do you want to continue without upload?`,
+    throw new KnownError(
+      `Pinata pinned the description as ${cid}, expected ${calculatedCid}. ` +
+        `Pin the exact ${name}.ipfs.md bytes before the launch`,
     );
-    return;
   }
 
   console.log(`Description uploaded to IPFS ${getUrlByCidV1(cid)} !`);
