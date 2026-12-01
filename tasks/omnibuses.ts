@@ -25,7 +25,7 @@ import {
   stopContainer,
 } from "@/src/docker";
 import { getKeystores } from "@/src/hardhat-keystores";
-import { calculateCid, getUrlByCidV1 } from "@/src/ipfs/utils";
+import { calculateCid, getLidoVoteCidLink } from "@/src/ipfs/utils";
 import {
   createDevRpcClient,
   createRpcClient,
@@ -533,8 +533,7 @@ defineTask("omnibus:launch", "Launch the omnibus with given name")
       await prepareOmnibus(hre, client, omnibus);
 
       // the CID is computed locally, the upload waits for the broadcast confirmation
-      const descriptionUrl = getUrlByCidV1(await calculateCid(ipfsDescription));
-      const voteDescription = omnibus.formatDescription(descriptionUrl);
+      const voteDescription = omnibus.formatDescription(getLidoVoteCidLink(await calculateCid(ipfsDescription)));
       const evmScript = omnibus.getEvmScript();
 
       console.log();
@@ -675,6 +674,9 @@ async function readOmnibusIpfsDescriptionFile(name: string): Promise<string> {
   if (description.trim() === "") {
     throw new KnownError(`${relativePath} is empty: it must hold the public vote text uploaded to IPFS`);
   }
+  if (description.startsWith("\uFEFF")) {
+    throw new KnownError(`${relativePath} starts with a byte order mark: save it as UTF-8 without BOM`);
+  }
   if (description.includes(IPFS_DESCRIPTION_PLACEHOLDER)) {
     throw new KnownError(
       `${relativePath} still contains the template placeholder "${IPFS_DESCRIPTION_PLACEHOLDER} ... -->"`,
@@ -692,7 +694,7 @@ async function assertVoteDescription(client: RpcClient, omnibus: Omnibus, voteId
     console.log(chalk.gray(`${relativePath} not found: the on-chain description of vote ${voteId} is not checked`));
     return;
   }
-  const expectedDescription = omnibus.formatDescription(getUrlByCidV1(await calculateCid(ipfsDescription)));
+  const expectedDescription = omnibus.formatDescription(getLidoVoteCidLink(await calculateCid(ipfsDescription)));
   const onChainDescription = await readVoteMetadata(client, voteId, snapshotBlock);
   if (onChainDescription !== expectedDescription) {
     throw new KnownError(

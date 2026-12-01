@@ -47,7 +47,7 @@ src/
   docker/               # Docker container management for multi-repo tests
   hardhat-keystores/    # encrypted keystore management
   hardhat/              # HH3 task runner helpers
-  ipfs/                 # IPFS/Pinata upload
+  ipfs/                 # IPFS upload (Lido cluster, Pinata)
   network/              # RPC client (viem), DevRpcClient with test actions
   omnibuses/            # Solidity contract reader, runtime, state/event checks
   traces/               # transaction tracing (debug_traceTransaction)

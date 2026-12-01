@@ -70,15 +70,15 @@ Domain libraries add typed helpers on top of the builders for the Agent, Dual Go
 
 #### Vote description
 
-The on-chain vote description is not written by hand. Depot builds it from the item titles, numbered by position, and appends a link to the public vote text:
+The on-chain vote description is not written by hand. Depot builds it from the item titles, numbered by position, and appends a reference to the public vote text in the `lidovoteipfs://<cid>` form that the governance portals parse:
 
 ```
 Omnibus vote: 1. Transfer 10,000 LDO to the Example multisig;
  2. Submit a Dual Governance proposal to raise the SDVT stake share limit.
-https://bafkrei...ipfs.dweb.link
+lidovoteipfs://bafkrei...
 ```
 
-Titles must be non-empty and unique and must not start with an item number such as `1.` or `2)`. The link carries the content hash of `<name>.ipfs.md`, which is uploaded to IPFS at launch, so neither the description nor the text can change afterwards.
+Titles must be non-empty and unique and must not start with an item number such as `1.` or `2)`. The reference carries the content hash of `<name>.ipfs.md`, which is uploaded to IPFS at launch, so neither the description nor the text can change afterwards.
 
 #### The omnibus folder
 
@@ -171,7 +171,7 @@ Steps:
 2. Build the vote description from the titles and the locally computed content hash of `<name>.ipfs.md`.
 3. Print the items, the description, the public text and the script.
 4. Select the pilot's account and print its address, nonce, ETH and LDO balances.
-5. After confirmation, with `--broadcast`, upload the public text to IPFS.
+5. After confirmation, with `--broadcast`, upload the public text to the Lido IPFS cluster and, when configured, Pinata, abort if the cluster upload fails, wait for the cluster pin, then wait for a gateway the governance portal reads to serve the text. Without a cluster token only Pinata is used; with neither token, launch asks whether to continue without uploading.
 6. Send one transaction: `TokenManager.forward` wrapping `Voting.newVote(script, description, false, false)`, which any LDO holder can do. `voteId` is read from the `StartVote` event.
 7. With `--broadcast`, write `voteId` into the wrapper.
 8. Call `isValidVoteScript(voteId)` and fail if the created vote's script differs from the contract's.

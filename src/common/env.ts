@@ -13,6 +13,7 @@ export const ETH_HOODI_RPC_URL = () => getRequiredEnvVar("ETH_HOODI_RPC_URL");
 export const ETHERSCAN_TOKEN = () => process.env.ETHERSCAN_TOKEN;
 
 export const PINATA_JWT = () => process.env.PINATA_JWT;
+export const IPFS_CLUSTER_TOKEN = () => process.env.IPFS_CLUSTER_TOKEN;
 
 export const GITHUB_ORG = () => process.env.GITHUB_ORG || "lidofinance";
 
