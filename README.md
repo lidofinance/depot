@@ -30,6 +30,7 @@ Follow the section above inside Ubuntu, then:
    [wsl2]
    memory=12GB
    ```
+   Optional: add `swap=8GB` as a safety net if the host has less than 16 GB RAM.
 2. Keep the repository under `~`, not `/mnt/c`.
 
 ### Setup
