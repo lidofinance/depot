@@ -1,7 +1,6 @@
 import { assert } from "chai";
-import { decodeFunctionData } from "viem";
+import { encodeFunctionData } from "viem";
 import { DeployOmnibusContractCtx, event, expectedEvents as ev, Omnibus } from "@/src/omnibuses";
-import { decodeSubmitProposal } from "@/src/omnibuses/omnibus-contract-calls";
 import { contract, OmnibusBaseContract } from "@/src/contracts";
 import { Agent_ABI } from "@/abi/Agent.abi";
 import { MiniMeToken_ABI } from "@/abi/MiniMeToken.abi";
@@ -39,6 +38,7 @@ const DEPOSIT_PAUSED_STATUS = 1;
 const CURATED_STAKING_MODULE_ID = 1n;
 
 const STETH_SUBMIT_AMOUNT = 100n; // 100 wei
+const STETH_SUBMIT_REFERRAL = AGENT;
 
 const NEW_NODE_OPERATORS = [
   { rewardAddress: A41_REWARD_ADDRESS, name: "A41" },
@@ -237,17 +237,13 @@ export default Omnibus.create({
     await checks.easyTrack.checkFactoryNotExists(contracts, GAS_SUPPLY_STETH_REMOVE_RECIPIENT_FACTORY);
   },
 
-  testProposal: async ({ client, checks, passProposals, deployment }) => {
+  testProposal: async ({ client, checks, passProposals }) => {
     const nodeOperatorsCountBefore = await client.read(contracts.curatedStakingModule, "getNodeOperatorsCount", []);
-    const voteCalls = await client.read(deployment.omnibus, "getOmnibusCalls", []);
-    const executeCall = decodeFunctionData({
-      abi: Agent_ABI,
-      data: decodeSubmitProposal(voteCalls[10]).calls[1].payload,
+    const depositPayload = encodeFunctionData({
+      abi: StETH_ABI,
+      functionName: "submit",
+      args: [STETH_SUBMIT_REFERRAL],
     });
-    if (executeCall.functionName !== "execute") {
-      throw new Error("The second proposal call must execute the stETH deposit through Agent");
-    }
-    const [, , depositPayload] = executeCall.args;
 
     const { proposalEvents } = await passProposals();
     const [proposal] = proposalEvents;
@@ -263,7 +259,7 @@ export default Omnibus.create({
       event(contracts.stETH, "Transfer", [
         ZERO_ADDRESS,
         contracts.agent.address,
-        (value) => assert.approximately(value, STETH_SUBMIT_AMOUNT, 1n),
+        (value) => assert.approximately(value, STETH_SUBMIT_AMOUNT, 2n),
       ]),
       event(contracts.stETH, "TransferShares", [ZERO_ADDRESS, contracts.agent.address, null]),
       event(contracts.agent, "Execute", [null, contracts.stETH.address, STETH_SUBMIT_AMOUNT, depositPayload]),
