@@ -93,7 +93,6 @@ describe("NodeOperatorsRegistry upgrade snapshots", function () {
         to,
         data,
         chain: client.viemClient.chain,
-        gasPrice: 2_000_000_000n,
       });
       assert.equal(
         (await client.viemClient.waitForTransactionReceipt({ hash })).status,
@@ -159,7 +158,6 @@ describe("NodeOperatorsRegistry upgrade snapshots", function () {
                 account: staker,
                 chain: client.viemClient.chain,
                 value: parseEther("256"),
-                gasPrice: 2_000_000_000n,
               });
               assert.equal(
                 (await client.viemClient.waitForTransactionReceipt({ hash })).status,

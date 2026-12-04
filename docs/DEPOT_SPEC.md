@@ -314,9 +314,10 @@ On every pull request:
 - **Checks.** Security scan, Prettier, `forge fmt --check`, ESLint, `tsc`.
 - **Tooling tests.** Depot unit and integration tests (in-process Hardhat, no RPC) and the Solidity library tests of the call builders (`forge test`, no fork).
 - **Vote test.** For each network, `omnibus:test` for every vote in `ongoing/<network>/` in name order, each on top of the earlier ones.
+- **Example test.** `omnibus:test` for `_example_tiny_omnibus`, acceptance included, on the Mainnet block pinned in `tests.yml`.
 - **Post-vote regression.** For each external repository, `omnibus:multi-test` for the network's candidate, with the fork pinned to the `finalized` block and the repository commit resolved once per job.
 
-The last two need RPC secrets and are skipped for pull requests from forks; the regression is also skipped for drafts. A network without ongoing votes has nothing to run.
+The last three need RPC secrets and are skipped for pull requests from forks; the regression is also skipped for drafts. A network without ongoing votes has nothing to run.
 
 ### Verification layers summary
 

@@ -84,7 +84,6 @@ describe("Plain submit upgrade snapshot", function () {
       to: lido.address,
       data: encodeFunctionData({ abi: Lido_ABI, functionName: "submit", args: [zeroAddress] }),
       value: parseEther("1"),
-      gasPrice: 2_000_000_000n,
       chain: client.viemClient.chain,
     });
     assert.equal((await client.viemClient.waitForTransactionReceipt({ hash })).status, "success", "submit");
