@@ -31,6 +31,20 @@ function parseWrapper(source: string) {
   return ts.createSourceFile("omnibus.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
+export const VOTING_OUTCOME_LABEL = "Voting outcome:";
+const VOTING_OUTCOME_PREFIX = `// ${VOTING_OUTCOME_LABEL}`;
+
+/** Puts the outcome comment on the first line of the wrapper, replacing the one already recorded. */
+export function renderVotingOutcome(source: string, outcome: string): string {
+  const lineBreak = source.includes("\r\n") ? "\r\n" : "\n";
+  const outcomeLine = `${VOTING_OUTCOME_PREFIX} ${outcome}`;
+  if (!source.startsWith(VOTING_OUTCOME_PREFIX)) {
+    return outcomeLine + lineBreak + source;
+  }
+  const firstLineEnd = source.indexOf(lineBreak);
+  return firstLineEnd === -1 ? outcomeLine : outcomeLine + source.slice(firstLineEnd);
+}
+
 /** Sets `voteId` of the wrapper, which must be absent or `undefined` and not followed by a spread. */
 export function renderVoteId(source: string, voteId: bigint): string {
   const renderedSource = insertVoteId(source, voteId);

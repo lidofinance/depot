@@ -8,7 +8,13 @@ import { HardhatRuntimeEnvironment } from "hardhat/types/hre";
 import { Abi, Address, formatEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
-import { castYeaVotes, passAragonVote, setupLdoHolder, startAragonVote } from "@/src/aragon-votes-tools";
+import {
+  castYeaVotes,
+  encodeStartVoteTransaction,
+  passAragonVote,
+  setupLdoHolder,
+  startAragonVote,
+} from "@/src/aragon-votes-tools";
 import { CREATOR_ETH_BALANCE } from "@/src/aragon-votes-tools/constants";
 import bytes from "@/src/common/bytes";
 import { logBlue } from "@/src/common/color";
@@ -45,6 +51,8 @@ import {
   renderCustomOmnibusDeployment,
   renderDefaultOmnibusDeployment,
   renderVoteId,
+  renderVotingOutcome,
+  VOTING_OUTCOME_LABEL,
 } from "@/src/omnibuses/omnibus-deployment";
 import { readVoteExecution, readVoteMetadata, readVoteState } from "@/src/omnibuses/vote-state";
 import { createTaskRegistry, lazy } from "./define-task";
@@ -58,9 +66,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FORK_BLOCK_DESCRIPTION = "Fork block number; defaults to the latest block";
 const AFTER_DESCRIPTION = "Comma-separated votes applied first, in order";
 const IPFS_DESCRIPTION_PLACEHOLDER = "<!-- REPLACE:";
+const VOTING_OUTCOMES = {
+  enacted: "Voting passed, all proposals are enacted",
+  enactedWithoutProposals: "Voting passed and enacted",
+  cancelled: "Voting passed, proposal is cancelled",
+  notPassed: "Voting not passed",
+};
 
 export const omnibusTaskDeps = {
   getOmnibusesDir: () => path.resolve(__dirname, "..", "omnibuses"),
+  askVotingOutcome: prompt.editable,
   assertNodeOnRealChain,
   createRpcClient,
   runSnapshots,
@@ -185,6 +200,7 @@ defineTask("omnibus:archive", "Move launched omnibus to archive folder")
       }
       await omnibus.loadAndValidateOmnibusContractCalls(client);
       await assertVoteDescription(client, omnibus, voteId, vote.snapshotBlock);
+      let defaultOutcome: string;
       if (vote.executed) {
         const { proposals } = await readVoteExecution(client, voteId, vote.snapshotBlock);
         const unfinished = proposals.filter(
@@ -202,14 +218,22 @@ defineTask("omnibus:archive", "Move launched omnibus to archive folder")
                 `the vote finished without result`,
             ),
           );
+          defaultOutcome = VOTING_OUTCOMES.cancelled;
         } else {
           console.log(`Vote ${voteId} and its DG proposals [${proposals.map((proposal) => proposal.id)}] are executed`);
+          defaultOutcome = proposals.length > 0 ? VOTING_OUTCOMES.enacted : VOTING_OUTCOMES.enactedWithoutProposals;
         }
       } else if (vote.open || vote.canExecute) {
         throw new KnownError(`Vote ${voteId} is not finished: open=${vote.open}, executable=${vote.canExecute}`);
       } else {
         console.log(`Vote ${voteId} is closed without execution`);
+        defaultOutcome = VOTING_OUTCOMES.notPassed;
       }
+
+      const outcome = await omnibusTaskDeps.askVotingOutcome(VOTING_OUTCOME_LABEL, defaultOutcome);
+      const omnibusScriptPath = path.join(omnibusPath, `${name}.ts`);
+      const source = await fs.readFile(omnibusScriptPath, "utf-8");
+      await fs.writeFile(omnibusScriptPath, renderVotingOutcome(source, outcome), "utf-8");
 
       await fs.cp(omnibusPath, archivePath, { errorOnExist: true, force: false, recursive: true });
       await fs.rm(omnibusPath, { recursive: true });
@@ -274,6 +298,7 @@ defineTask("omnibus:deploy", "Deploy the contracts of an omnibus")
 
         const deployMessage = `Deploy omnibus contract(s) on chain ${await client.viemClient.getChainId()}?`;
         if (broadcast) {
+          printMultiTestCheck(name);
           await prompt.confirmByTypingOrAbort(deployMessage, omnibus.network);
         } else {
           await prompt.confirmOrAbort(deployMessage);
@@ -351,6 +376,13 @@ defineTask("omnibus:test", "Runs tests for the given omnibus at local node")
           }
         } finally {
           await client.revert(snapshotId);
+        }
+        if (omnibus.voteId === undefined) {
+          console.log(
+            chalk.yellowBright(
+              `⚠ Cross-repository regression is not run here. Before deploy and launch: ${multiTestCommand(name)}`,
+            ),
+          );
         }
       },
     ),
@@ -580,8 +612,15 @@ defineTask("omnibus:launch", "Launch the omnibus with given name")
         console.log(`    - LDO balance: ${formatEther(ldoBalance)}`);
         console.log();
 
+        const launchTransaction = encodeStartVoteTransaction(omnibus.network, evmScript, voteDescription);
+        console.log(chalk.bold.underline("Launch transaction:\n"));
+        console.log(`to:   ${launchTransaction.to}`);
+        console.log(`data: ${chalk.greenBright(launchTransaction.data)}`);
+        console.log();
+
         const launchMessage = `Proceed? The vote will be started via ${tokenManager.address} on chain ${chainId}`;
         if (broadcast) {
+          printMultiTestCheck(name);
           await prompt.confirmByTypingOrAbort(launchMessage, omnibus.network);
           await omnibusTaskDeps.uploadDescription(name, ipfsDescription);
         } else {
@@ -627,6 +666,16 @@ defineTask("omnibus:pass-aragon-vote", "Adopt Aragon Vote with the given id; ref
       console.log(`Aragon vote with id ${parsedVoteId} was executed at block ${receipt.blockNumber}`);
     }),
   );
+
+function multiTestCommand(name: string) {
+  return `npm run omnibus:multi-test -- ${name}`;
+}
+
+function printMultiTestCheck(name: string) {
+  console.log(
+    chalk.yellowBright(`⚠ Make sure the cross-repository regression has passed: ${multiTestCommand(name)}\n`),
+  );
+}
 
 function printBroadcastWarning(broadcast: boolean, network: NetworkName) {
   const warning = broadcast

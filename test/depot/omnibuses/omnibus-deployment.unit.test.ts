@@ -1,6 +1,22 @@
 import { assert } from "chai";
 
-import { renderVoteId } from "@/src/omnibuses/omnibus-deployment";
+import { renderVoteId, renderVotingOutcome } from "@/src/omnibuses/omnibus-deployment";
+
+describe("recorded voting outcome", () => {
+  const wrapper = `import { Omnibus } from "@/src/omnibuses";\n`;
+
+  it("puts the outcome on the first line", () => {
+    assert.equal(renderVotingOutcome(wrapper, "Voting not passed"), `// Voting outcome: Voting not passed\n${wrapper}`);
+  });
+
+  it("replaces the outcome already recorded", () => {
+    const recorded = renderVotingOutcome(wrapper, "Voting not passed");
+    assert.equal(
+      renderVotingOutcome(recorded, "Voting passed and enacted"),
+      `// Voting outcome: Voting passed and enacted\n${wrapper}`,
+    );
+  });
+});
 
 describe("recorded voteId", () => {
   const wrapper = `export default Omnibus.create({\n  voteId: undefined,\n  testVote: async () => {},\n});\n`;

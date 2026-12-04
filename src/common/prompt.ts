@@ -1,3 +1,4 @@
+import { createInterface } from "node:readline/promises";
 import prompts from "prompts";
 
 import { KnownError } from "./errors";
@@ -110,8 +111,39 @@ async function text(message: string): Promise<string> {
   return String(value ?? "");
 }
 
+/** Prints `initial` as an editable line: Enter sends it as is or edited. Without a terminal returns `initial`. */
+async function editable(message: string, initial: string): Promise<string> {
+  console.log(message);
+  if (!process.stdin.isTTY) {
+    console.log(initial);
+    return initial;
+  }
+  const lineReader = createInterface({ input: process.stdin, output: process.stdout });
+  const abort = new AbortController();
+  lineReader.on("SIGINT", () => abort.abort());
+  lineReader.on("close", () => abort.abort());
+  try {
+    for (;;) {
+      const answer = lineReader.question("", { signal: abort.signal });
+      lineReader.write(initial);
+      const value = (await answer).trim();
+      if (value) {
+        return value;
+      }
+    }
+  } catch (error) {
+    if (abort.signal.aborted) {
+      throw new OperationAbortedError();
+    }
+    throw error;
+  } finally {
+    lineReader.close();
+  }
+}
+
 export default {
   text,
+  editable,
   secret,
   select,
   confirm,
