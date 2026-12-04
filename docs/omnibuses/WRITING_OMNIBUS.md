@@ -42,7 +42,7 @@ Use the intended deployment's interfaces from `contracts/interfaces/` with `abi.
 
 ### Addresses and titles
 
-Declare every vote address as a local named constant with its literal value visible in that vote file, including infrastructure addresses and zero addresses. Use those constants in calls and in the TS wrapper when a reading handle needs an address; never inline an address literal in a call. The shared registries serve infrastructure; importing an address or aliasing an imported address in a vote does not satisfy the rule. A historical vote-scoped address is not a reason to overwrite the current registry.
+Declare every vote address as a local named constant with its literal value visible in that vote file, including infrastructure addresses and zero addresses; the `.sol` and the TS wrapper each declare their own. Use those constants in calls, reading handles and expected values; never inline an address literal in a call. The shared registries serve infrastructure; importing an address or aliasing an imported address in a vote does not satisfy the rule. A historical vote-scoped address is not a reason to overwrite the current registry.
 
 Review enforces this rule; no tool checks vote addresses. A PR that changes a vote is not approved until a reviewer other than the author has:
 
@@ -59,7 +59,7 @@ Choose the execution route from the target's authority: Voting, DG executor or A
 
 Export `Omnibus.create({ network, upgrade, testVote, testProposal?, testFinalState? })`. Keep `voteId` undefined: `omnibus:launch --broadcast` records it. There is no TS `calls` builder, blueprint or contract-generation step: the runtime reads calls and script from the deployed Solidity contract and checks their consistency.
 
-- In `testVote`, read before-state, await `passOmnibus()`, register every `voteEvents.item(title, domainEvents)`, and assert resulting state/balance changes. Read expected public constants through a typed contract ABI, as in [the tiny test](../../omnibuses/examples/_example_tiny_omnibus/_example_tiny_omnibus.ts). Prefer bound `checks.*` from the callback context where they fit.
+- In `testVote`, read before-state, await `passOmnibus()`, register every `voteEvents.item(title, domainEvents)`, and assert resulting state/balance changes. Declare expected values (amounts, recipients, addresses, roles, parameters) as named literals in the wrapper, copied from `<name>.md`, as in [the tiny test](../../omnibuses/examples/_example_tiny_omnibus/_example_tiny_omnibus.ts). From the vote contract, read only item titles and `isValidVoteScript`: a value read back from the payload under test agrees with its typo. Prefer bound `checks.*` from the callback context where they fit.
 - A submitting item still needs `voteEvents.item(title)` when it has no additional domain events. The helper supplies its Voting/DG envelope; this does not check proposal execution.
 - In `testProposal`, await `passProposals()` and register each `proposalEvents[i].call(j, domainEvents)`. For multiple Agent-forwarded calls, supply one array per nested call, including empty groups. See [Agent event grouping](../../.agents/skills/omnibus-writer-sol/HELPERS.md#agent-and-dual-governance).
 - All submitted proposal IDs must be processed before returning. Optional `passProposals(ids)` supports staged execution and returns results in requested ID order; `[]` does not satisfy completion. Keep state and event assertions for each executed call.

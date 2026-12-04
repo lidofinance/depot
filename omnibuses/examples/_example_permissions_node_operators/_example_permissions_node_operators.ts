@@ -1,77 +1,32 @@
 import { rejects } from "node:assert/strict";
 import { assert } from "chai";
-import { parseAbi, parseEther } from "viem";
+import { Address, Hex, parseEther } from "viem";
 
 import { ACL_ABI } from "@/abi/ACL.abi";
 import { NodeOperatorsRegistry_ABI } from "@/abi/NodeOperatorsRegistry.abi";
 import { StakingRouter_ABI } from "@/abi/StakingRouter.abi";
-import { contract, Contract } from "@/src/contracts";
-import { DevRpcClient } from "@/src/network";
+import { contract } from "@/src/contracts";
 import { aclParam, AclOp, expectedEvents as ev, Omnibus } from "@/src/omnibuses";
 
-const constantsAbi = parseAbi([
-  "function ACL() view returns (address)",
-  "function AGENT() view returns (address)",
-  "function NODE_OPERATORS_REGISTRY() view returns (address)",
-  "function STAKING_ROUTER() view returns (address)",
-  "function KEYS_MANAGER() view returns (address)",
-  "function MANAGE_SIGNING_KEYS() view returns (bytes32)",
-  "function NODE_OPERATOR_ID() view returns (uint256)",
-  "function STAKING_MODULE_ID() view returns (uint256)",
-  "function NEW_REWARD_ADDRESS() view returns (address)",
-  "function NEW_NAME() view returns (string)",
-  "function TARGET_LIMIT_MODE() view returns (uint256)",
-  "function TARGET_VALIDATORS_COUNT() view returns (uint256)",
-  "function ITEM_TITLE() view returns (string)",
-]);
+const ACL = "0x9895F0F17cc1d1891b6f18ee0b483B6f221b37Bb";
+const AGENT = "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c";
+const NODE_OPERATORS_REGISTRY = "0x55032650b14df07b85bF18A3a3eC8E0Af2e028d5";
+const STAKING_ROUTER = "0xFdDf38947aFB03C621C71b06C9C70bce73f12999";
+const KEYS_MANAGER: Address = "0xF45C77EadD434612fCD93db978B3E36B0D58eC99";
+const MANAGE_SIGNING_KEYS: Hex = "0x75abc64490e17b40ea1e66691c3eb493647b24430b358bd87ec3e5127f1621ee";
+const NODE_OPERATOR_ID = 21n;
+const STAKING_MODULE_ID = 1n;
+const NEW_NAME = "Consensys (Depot test)";
+const NEW_REWARD_ADDRESS = AGENT;
+const TARGET_LIMIT_MODE = 1n;
+const TARGET_VALIDATORS_COUNT = 0n;
+const ITEM_TITLE = "Renew the Consensys key permission and update its operator settings";
 
-async function readSettings(client: DevRpcClient, omnibus: Contract) {
-  const constants = contract(constantsAbi, omnibus.address);
-  const [
-    acl,
-    agent,
-    registry,
-    router,
-    keysManager,
-    role,
-    operatorId,
-    moduleId,
-    rewardAddress,
-    name,
-    targetLimitMode,
-    targetValidatorsCount,
-    title,
-  ] = await Promise.all([
-    client.read(constants, "ACL"),
-    client.read(constants, "AGENT"),
-    client.read(constants, "NODE_OPERATORS_REGISTRY"),
-    client.read(constants, "STAKING_ROUTER"),
-    client.read(constants, "KEYS_MANAGER"),
-    client.read(constants, "MANAGE_SIGNING_KEYS"),
-    client.read(constants, "NODE_OPERATOR_ID"),
-    client.read(constants, "STAKING_MODULE_ID"),
-    client.read(constants, "NEW_REWARD_ADDRESS"),
-    client.read(constants, "NEW_NAME"),
-    client.read(constants, "TARGET_LIMIT_MODE"),
-    client.read(constants, "TARGET_VALIDATORS_COUNT"),
-    client.read(constants, "ITEM_TITLE"),
-  ]);
-  return {
-    acl: contract(ACL_ABI, acl),
-    registry: contract(NodeOperatorsRegistry_ABI, registry),
-    router: contract(StakingRouter_ABI, router),
-    agent,
-    keysManager,
-    role,
-    operatorId,
-    moduleId,
-    rewardAddress,
-    name,
-    targetLimitMode,
-    targetValidatorsCount,
-    title,
-  };
-}
+const contracts = {
+  acl: contract(ACL_ABI, ACL, "ACL"),
+  registry: contract(NodeOperatorsRegistry_ABI, NODE_OPERATORS_REGISTRY, "NodeOperatorsRegistry"),
+  router: contract(StakingRouter_ABI, STAKING_ROUTER, "StakingRouter"),
+};
 
 export default Omnibus.create({
   network: "mainnet",
@@ -79,163 +34,160 @@ export default Omnibus.create({
   voteId: undefined,
 
   testVote: async ({ client, checks, passOmnibus, deployment }) => {
-    const settings = await readSettings(client, deployment.omnibus);
     const permission = {
-      contracts: { acl: settings.acl },
-      entity: settings.keysManager,
-      app: settings.registry.address,
-      role: settings.role,
+      contracts: { acl: contracts.acl },
+      entity: KEYS_MANAGER,
+      app: contracts.registry.address,
+      role: MANAGE_SIGNING_KEYS,
     };
     assert.equal(
-      await client.read(settings.acl, "getPermissionManager", [settings.registry.address, settings.role]),
-      settings.agent,
+      await client.read(contracts.acl, "getPermissionManager", [contracts.registry.address, MANAGE_SIGNING_KEYS]),
+      AGENT,
     );
     assert.equal(
-      (await client.read(settings.router, "getStakingModule", [settings.moduleId])).stakingModuleAddress,
-      settings.registry.address,
+      (await client.read(contracts.router, "getStakingModule", [STAKING_MODULE_ID])).stakingModuleAddress,
+      contracts.registry.address,
     );
     await checks.accessControl.checkAragonPermissionParams({
       ...permission,
-      params: [aclParam(0, AclOp.EQ, settings.operatorId)],
+      params: [aclParam(0, AclOp.EQ, NODE_OPERATOR_ID)],
     });
-    await checks.accessControl.checkAragonPermissionGranted({ ...permission, args: [settings.operatorId] });
+    await checks.accessControl.checkAragonPermissionGranted({ ...permission, args: [NODE_OPERATOR_ID] });
     await checks.accessControl.checkAragonPermissionNotGranted({
       ...permission,
-      args: [settings.operatorId + 1n],
+      args: [NODE_OPERATOR_ID + 1n],
     });
     await checks.stakingRouter.checkNodeOperator({
-      stakingModule: settings.registry,
-      operatorId: settings.operatorId,
+      stakingModule: contracts.registry,
+      operatorId: NODE_OPERATOR_ID,
       active: true,
     });
 
     const { voteEvents, voteId } = await passOmnibus();
-    voteEvents.item(settings.title);
+    voteEvents.item(ITEM_TITLE);
     assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
   },
 
-  testProposal: async ({ client, checks, passProposals, deployment }) => {
-    const settings = await readSettings(client, deployment.omnibus);
-    const permission = { entity: settings.keysManager, app: settings.registry.address, role: settings.role };
+  testProposal: async ({ client, checks, passProposals }) => {
+    const permission = { entity: KEYS_MANAGER, app: contracts.registry.address, role: MANAGE_SIGNING_KEYS };
     const [nonce, before, activeCount] = await Promise.all([
-      client.read(settings.registry, "getNonce"),
-      client.read(settings.registry, "getNodeOperator", [settings.operatorId, true]),
-      client.read(settings.registry, "getActiveNodeOperatorsCount"),
+      client.read(contracts.registry, "getNonce"),
+      client.read(contracts.registry, "getNodeOperator", [NODE_OPERATOR_ID, true]),
+      client.read(contracts.registry, "getActiveNodeOperatorsCount"),
     ]);
-    assert.notEqual(before[1], settings.name);
-    assert.notEqual(before[2], settings.rewardAddress);
+    assert.notEqual(before[1], NEW_NAME);
+    assert.notEqual(before[2], NEW_REWARD_ADDRESS);
     const [proposal] = (await passProposals()).proposalEvents;
-    proposal.call(0, ev.accessControl.permissionRevoked(settings.acl, permission));
+    proposal.call(0, ev.accessControl.permissionRevoked(contracts.acl, permission));
     proposal.call(
       1,
-      ev.accessControl.permissionGranted(settings.acl, {
+      ev.accessControl.permissionGranted(contracts.acl, {
         ...permission,
-        params: [aclParam(0, AclOp.EQ, settings.operatorId)],
+        params: [aclParam(0, AclOp.EQ, NODE_OPERATOR_ID)],
       }),
     );
     proposal.call(
       2,
-      ev.nodeOperators.nameSet(settings.registry, { nodeOperatorId: settings.operatorId, name: settings.name }),
+      ev.nodeOperators.nameSet(contracts.registry, { nodeOperatorId: NODE_OPERATOR_ID, name: NEW_NAME }),
     );
     proposal.call(
       3,
-      ev.nodeOperators.rewardAddressSet(settings.registry, {
-        nodeOperatorId: settings.operatorId,
-        rewardAddress: settings.rewardAddress,
+      ev.nodeOperators.rewardAddressSet(contracts.registry, {
+        nodeOperatorId: NODE_OPERATOR_ID,
+        rewardAddress: NEW_REWARD_ADDRESS,
       }),
     );
     proposal.call(
       4,
-      ev.nodeOperators.targetValidatorsCountChanged(settings.registry, {
-        nodeOperatorId: settings.operatorId,
-        targetLimitMode: settings.targetLimitMode,
-        targetValidatorsCount: settings.targetValidatorsCount,
+      ev.nodeOperators.targetValidatorsCountChanged(contracts.registry, {
+        nodeOperatorId: NODE_OPERATOR_ID,
+        targetLimitMode: TARGET_LIMIT_MODE,
+        targetValidatorsCount: TARGET_VALIDATORS_COUNT,
         nonce: nonce + 1n,
       }),
     );
     proposal.call(
       5,
-      ev.nodeOperators.activeSet(settings.registry, {
-        nodeOperatorId: settings.operatorId,
+      ev.nodeOperators.activeSet(contracts.registry, {
+        nodeOperatorId: NODE_OPERATOR_ID,
         active: false,
         nonce: nonce + 2n,
         vettedSigningKeysCount: before[3] > before[6] ? before[6] : undefined,
       }),
     );
 
-    const permissionCheck = { ...permission, contracts: { acl: settings.acl } };
+    const permissionCheck = { ...permission, contracts: { acl: contracts.acl } };
     await checks.accessControl.checkAragonPermissionParams({
       ...permissionCheck,
-      params: [aclParam(0, AclOp.EQ, settings.operatorId)],
+      params: [aclParam(0, AclOp.EQ, NODE_OPERATOR_ID)],
     });
-    await checks.accessControl.checkAragonPermissionGranted({ ...permissionCheck, args: [settings.operatorId] });
+    await checks.accessControl.checkAragonPermissionGranted({ ...permissionCheck, args: [NODE_OPERATOR_ID] });
     await checks.accessControl.checkAragonPermissionNotGranted({
       ...permissionCheck,
-      args: [settings.operatorId + 1n],
+      args: [NODE_OPERATOR_ID + 1n],
     });
     await checks.stakingRouter.checkNodeOperator({
-      stakingModule: settings.registry,
-      operatorId: settings.operatorId,
+      stakingModule: contracts.registry,
+      operatorId: NODE_OPERATOR_ID,
       active: false,
-      name: settings.name,
-      rewardAddress: settings.rewardAddress,
+      name: NEW_NAME,
+      rewardAddress: NEW_REWARD_ADDRESS,
     });
     await checks.stakingRouter.checkNodeOperatorTargetValidatorsCount({
-      stakingModule: settings.registry,
-      operatorId: settings.operatorId,
-      targetLimitMode: settings.targetLimitMode,
-      targetValidatorsCount: settings.targetValidatorsCount,
+      stakingModule: contracts.registry,
+      operatorId: NODE_OPERATOR_ID,
+      targetLimitMode: TARGET_LIMIT_MODE,
+      targetValidatorsCount: TARGET_VALIDATORS_COUNT,
     });
-    assert.equal(await client.read(settings.registry, "getNonce"), nonce + 2n);
-    assert.equal(await client.read(settings.registry, "getActiveNodeOperatorsCount"), activeCount - 1n);
-    assert.equal((await client.read(settings.registry, "getNodeOperator", [settings.operatorId, true]))[3], before[6]);
+    assert.equal(await client.read(contracts.registry, "getNonce"), nonce + 2n);
+    assert.equal(await client.read(contracts.registry, "getActiveNodeOperatorsCount"), activeCount - 1n);
+    assert.equal((await client.read(contracts.registry, "getNodeOperator", [NODE_OPERATOR_ID, true]))[3], before[6]);
 
     await client.withSnapshot(async () => {
-      await client.impersonate(settings.keysManager, parseEther("1"));
+      await client.impersonate(KEYS_MANAGER, parseEther("1"));
       try {
         await rejects(
-          client.write(settings.registry, "removeSigningKeys", [settings.operatorId + 1n, 0n, 1n], {
-            from: settings.keysManager,
+          client.write(contracts.registry, "removeSigningKeys", [NODE_OPERATOR_ID + 1n, 0n, 1n], {
+            from: KEYS_MANAGER,
           }),
           /APP_AUTH_FAILED/,
         );
-        const current = await client.read(settings.registry, "getNodeOperator", [settings.operatorId, true]);
+        const current = await client.read(contracts.registry, "getNodeOperator", [NODE_OPERATOR_ID, true]);
         assert.isTrue(current[5] > current[6], "The operator needs an unused key to exercise its permission");
-        await client.write(settings.registry, "removeSigningKeys", [settings.operatorId, current[6], 1n], {
-          from: settings.keysManager,
+        await client.write(contracts.registry, "removeSigningKeys", [NODE_OPERATOR_ID, current[6], 1n], {
+          from: KEYS_MANAGER,
         });
         assert.equal(
-          (await client.read(settings.registry, "getNodeOperator", [settings.operatorId, true]))[5],
+          (await client.read(contracts.registry, "getNodeOperator", [NODE_OPERATOR_ID, true]))[5],
           current[5] - 1n,
         );
       } finally {
-        await client.stopImpersonating(settings.keysManager);
+        await client.stopImpersonating(KEYS_MANAGER);
       }
     });
   },
 
-  testFinalState: async ({ client, checks, deployment }) => {
-    const settings = await readSettings(client, deployment.omnibus);
+  testFinalState: async ({ client, checks }) => {
     const permission = {
-      contracts: { acl: settings.acl },
-      entity: settings.keysManager,
-      app: settings.registry.address,
-      role: settings.role,
+      contracts: { acl: contracts.acl },
+      entity: KEYS_MANAGER,
+      app: contracts.registry.address,
+      role: MANAGE_SIGNING_KEYS,
     };
-    await checks.accessControl.checkAragonPermissionGranted({ ...permission, args: [settings.operatorId] });
-    await checks.accessControl.checkAragonPermissionNotGranted({ ...permission, args: [settings.operatorId + 1n] });
+    await checks.accessControl.checkAragonPermissionGranted({ ...permission, args: [NODE_OPERATOR_ID] });
+    await checks.accessControl.checkAragonPermissionNotGranted({ ...permission, args: [NODE_OPERATOR_ID + 1n] });
     await checks.stakingRouter.checkNodeOperator({
-      stakingModule: settings.registry,
-      operatorId: settings.operatorId,
+      stakingModule: contracts.registry,
+      operatorId: NODE_OPERATOR_ID,
       active: false,
-      name: settings.name,
-      rewardAddress: settings.rewardAddress,
+      name: NEW_NAME,
+      rewardAddress: NEW_REWARD_ADDRESS,
     });
     await checks.stakingRouter.checkNodeOperatorTargetValidatorsCount({
-      stakingModule: settings.registry,
-      operatorId: settings.operatorId,
-      targetLimitMode: settings.targetLimitMode,
-      targetValidatorsCount: settings.targetValidatorsCount,
+      stakingModule: contracts.registry,
+      operatorId: NODE_OPERATOR_ID,
+      targetLimitMode: TARGET_LIMIT_MODE,
+      targetValidatorsCount: TARGET_VALIDATORS_COUNT,
     });
   },
 });

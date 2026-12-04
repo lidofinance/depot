@@ -9,7 +9,7 @@ Each directory keeps its Markdown description, public IPFS text, Solidity payloa
 | Example                                                                                      | Purpose                                                                                             |
 | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | [Template](../../omnibuses/_omnibus_template)                                                | Four-file scaffold used by `npm run omnibus:create`.                                                |
-| [Tiny](../../omnibuses/examples/_example_tiny_omnibus)                                       | One Finance payment, automatic deployment, typed reads of vote constants and balance/event checks.  |
+| [Tiny](../../omnibuses/examples/_example_tiny_omnibus)                                       | One Finance payment, automatic deployment, literal expected values and balance/event checks.        |
 | [Executed](../../omnibuses/examples/_example_executed_omnibus)                               | Tiny after launch and execution: placeholder `deployment` and `voteId` (cannot run), final state.   |
 | [Contract](../../omnibuses/examples/_example_contract_omnibus)                               | Custom deployment with an auxiliary validator and DG proposals.                                     |
 | [Finance](../../omnibuses/examples/_example_finance_omnibus)                                 | Automatic deployment, stETH payment with share/balance checks and a script match against vote #200. |

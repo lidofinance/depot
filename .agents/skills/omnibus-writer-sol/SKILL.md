@@ -36,7 +36,7 @@ Author per-vote fork tests in TypeScript. Solidity `.t.sol` files test reusable 
 
 ## Assert the effects
 
-- Capture before-state, call `passOmnibus()`, and check the effects of every vote item. Read public expected constants from `deployment.omnibus` through a typed ABI, as in the tiny example. Keep assertions independently tied to the description: reading a changed target's value back is not an expected value.
+- Capture before-state, call `passOmnibus()`, and check the effects of every vote item. Copy expected values from `<name>.md` into named literals in the wrapper, as in the tiny example; read only item titles and `isValidVoteScript` from `deployment.omnibus`. Keep assertions independently tied to the description: reading a changed target's value back is not an expected value.
 - Register each item's domain events with `voteEvents.item(title, events)`. A DG submission with no additional domain events still needs `voteEvents.item(title)`. The helper supplies the Voting/DG envelopes.
 - In `testProposal`, call `passProposals()` and register every returned proposal's calls by zero-based index. If executing subsets in stages, all submitted IDs must be covered before the callback returns; the returned arrays follow the requested ID order. An empty list does not complete pending proposals.
 - Preserve event groups inside Agent forwards; the catalogue shows flat versus nested arrays. The runtime checks structural/tail events and rejects leftover logs. Optional or repeated expectations must reflect the target's actual behavior, not hide an unexplained receipt.
