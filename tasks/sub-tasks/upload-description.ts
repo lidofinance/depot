@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import * as env from "@/src/common/env";
 import { KnownError } from "@/src/common/errors";
 import prompt from "@/src/common/prompt";
-import { getLidoClusterPinStatus, uploadToLidoCluster } from "@/src/ipfs/lido-cluster";
+import { isPinnedInLidoCluster, uploadToLidoCluster } from "@/src/ipfs/lido-cluster";
 import { uploadToPinata } from "@/src/ipfs/pinata";
 import { calculateCid, findServedUrl } from "@/src/ipfs/utils";
 
@@ -28,12 +28,12 @@ export const uploadDescription = async (name: string, description: string): Prom
   const isClusterConfigured = Boolean(env.IPFS_CLUSTER_TOKEN());
 
   console.log(`Fetching description from IPFS...`);
-  const [servedUrl, clusterPinStatus] = await Promise.all([
+  const [servedUrl, isPinnedInCluster] = await Promise.all([
     findServedUrl(calculatedCid),
-    getLidoClusterPinStatus(calculatedCid),
+    isPinnedInLidoCluster(calculatedCid),
   ]);
   // a copy served only by Pinata still needs the cluster pin
-  if (servedUrl !== undefined && (!isClusterConfigured || clusterPinStatus === "pinned")) {
+  if (servedUrl !== undefined && (!isClusterConfigured || isPinnedInCluster)) {
     console.log(`The description is already available ${servedUrl}.`);
     return;
   }
@@ -80,7 +80,7 @@ export const uploadDescription = async (name: string, description: string): Prom
   }
 
   if (clusterCid) {
-    const isPinned = await waitUntil(async () => (await getLidoClusterPinStatus(calculatedCid)) === "pinned");
+    const isPinned = await waitUntil(() => isPinnedInLidoCluster(calculatedCid));
     if (!isPinned) {
       throw new KnownError(`The Lido IPFS cluster has not pinned ${calculatedCid}`);
     }

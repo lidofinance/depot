@@ -1,12 +1,16 @@
 import * as env from "../common/env";
 
 const LIDO_IPFS_CLUSTER_URL = "https://ipfs-primary-cluster.lido.fi";
+const REPLICAS = 3;
 
-/** The pin status of `cid`: `queued`, `pinning`, `pinned` or `failed`; `undefined` when it cannot be read. */
-export const getLidoClusterPinStatus = async (cid: string): Promise<string | undefined> => {
+const isPinnedPeer = (peer: unknown): boolean =>
+  typeof peer === "object" && peer !== null && "status" in peer && peer.status === "pinned";
+
+/** Whether `REPLICAS` cluster peers hold `cid` pinned; `false` when the status cannot be read. */
+export const isPinnedInLidoCluster = async (cid: string): Promise<boolean> => {
   const token = env.IPFS_CLUSTER_TOKEN();
   if (!token) {
-    return undefined;
+    return false;
   }
   try {
     const response = await fetch(`${LIDO_IPFS_CLUSTER_URL}/pins/${cid}`, {
@@ -14,14 +18,22 @@ export const getLidoClusterPinStatus = async (cid: string): Promise<string | und
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) {
-      return undefined;
+      return false;
     }
+    // the cluster answers with a status per peer, peers that do not hold the pin report `remote`
     const pin: unknown = await response.json();
-    return typeof pin === "object" && pin !== null && "status" in pin && typeof pin.status === "string"
-      ? pin.status
-      : undefined;
+    if (
+      typeof pin !== "object" ||
+      pin === null ||
+      !("peer_map" in pin) ||
+      typeof pin.peer_map !== "object" ||
+      pin.peer_map === null
+    ) {
+      return false;
+    }
+    return Object.values(pin.peer_map).filter(isPinnedPeer).length >= REPLICAS;
   } catch (_error) {
-    return undefined;
+    return false;
   }
 };
 
@@ -40,8 +52,8 @@ export const uploadToLidoCluster = async (content: string, name: string): Promis
       name: fileName,
       "cid-version": "1",
       "raw-leaves": "true",
-      "replication-min": "3",
-      "replication-max": "3",
+      "replication-min": String(REPLICAS),
+      "replication-max": String(REPLICAS),
     });
     const response = await fetch(`${LIDO_IPFS_CLUSTER_URL}/add?${query}`, {
       method: "POST",

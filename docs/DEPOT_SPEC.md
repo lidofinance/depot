@@ -16,7 +16,7 @@ Every vote is a Solidity **vote contract**, deployed before the vote is created.
 A vote contract extends `OmnibusBase`:
 
 - `getOmnibusCalls()` is implemented by the vote and returns the ordered **vote items**: `(title, target, payload)` per top-level call. Titles never enter the script; they form the vote description.
-- `getEVMScript()` encodes the items into the script. It cannot be overridden. The script it returns is the source of truth: Depot reads it from the contract and never builds the launch script locally; TypeScript re-encodes `getOmnibusCalls()` only to cross-check it and fails on a mismatch.
+- `getEVMScript()` encodes the items into the script. It cannot be overridden. The script it returns is the source of truth: Depot reads it from the contract and never builds the vote script locally; TypeScript re-encodes `getOmnibusCalls()` only to cross-check it and fails on a mismatch.
 - `isValidVoteScript(voteId)` compares the hash of the on-chain vote's script with the hash of `getEVMScript()`.
 
 The smallest example, with imports and `using` directives omitted and comments added:
@@ -126,7 +126,7 @@ flowchart TD
 | Voting and execution | —                                    | DAO                                | vote enacted, DG proposals executed                 |
 | Verify and archive   | `omnibus:test`, `omnibus:archive`    | pilot                              | on-chain result checked, omnibus archived           |
 
-Depot records progress in two wrapper fields: `deployment.omnibus` after deploy and `voteId` after launch. On-chain progress is never stored: every command reads it from the chain, so the repository cannot claim a state the chain contradicts.
+Depot records progress in two wrapper fields: `deployment.omnibus` after deploy and `voteId` after launch. On-chain progress is never stored: every command reads it from the chain, so the repository cannot claim a state the chain contradicts. The `// Voting outcome:` comment that `omnibus:archive` adds is a note for readers: no command reads it.
 
 #### Create and author
 
