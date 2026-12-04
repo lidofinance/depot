@@ -32,4 +32,11 @@ export default Omnibus.create({
       "Locator EIP-1967 implementation slot",
     );
   },
+  testFinalState: async ({ client }) => {
+    assert.equal(
+      (await client.read(proxy, "proxy__getImplementation")).toLowerCase(),
+      IMPLEMENTATION.toLowerCase(),
+      "Locator implementation",
+    );
+  },
 });

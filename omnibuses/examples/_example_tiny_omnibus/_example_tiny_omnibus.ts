@@ -1,3 +1,4 @@
+import { assert } from "chai";
 import { parseAbi } from "viem";
 
 import { expectedEvents as ev, Omnibus } from "@/src/omnibuses";
@@ -60,5 +61,15 @@ export default Omnibus.create({
       account: contracts.agent.address,
       expectedBalance: agentBalanceBefore - amount,
     });
+  },
+
+  testFinalState: async ({ client, deployment }) => {
+    const voteConstants = contract(voteConstantsAbi, deployment.omnibus.address);
+    const [amount, recipient] = await Promise.all([
+      client.read(voteConstants, "PAYMENT_AMOUNT", []),
+      client.read(voteConstants, "RECIPIENT", []),
+    ]);
+    const recipientBalance = await client.read(contracts.ldo, "balanceOf", [recipient]);
+    assert.isTrue(recipientBalance >= amount, "Recipient holds less LDO than the vote transferred");
   },
 });

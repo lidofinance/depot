@@ -76,4 +76,15 @@ export default Omnibus.create({
     assert.equal(await client.read(steth, "sharesOf", [vault.address]), vaultShares - shares);
     assert.equal(await client.read(steth, "sharesOf", [recipient]), recipientShares + shares);
   },
+
+  testFinalState: async ({ client, deployment }) => {
+    const voteConstants = contract(voteConstantsAbi, deployment.omnibus.address);
+    const [amount, recipient] = await Promise.all([
+      client.read(voteConstants, "PAYMENT_AMOUNT", []),
+      client.read(voteConstants, "RECIPIENT", []),
+    ]);
+    const recipientBalance = await client.read(contracts.steth, "balanceOf", [recipient]);
+    // stETH balances round down by up to 2 wei
+    assert.isTrue(recipientBalance >= amount - 2n, "Recipient holds less stETH than the vote transferred");
+  },
 });

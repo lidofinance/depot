@@ -1,4 +1,5 @@
-// Illustration of a wrapper after deploy, launch and execution: the address and voteId are placeholders, omnibus:test cannot run it
+// Voting outcome: Voting passed and enacted
+// Illustration of a wrapper after deploy, launch, execution and archive: the address and voteId are placeholders, omnibus:test cannot run it
 import { assert } from "chai";
 import { parseAbi } from "viem";
 

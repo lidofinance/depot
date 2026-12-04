@@ -213,4 +213,29 @@ export default Omnibus.create({
       }
     });
   },
+
+  testFinalState: async ({ client, checks, deployment }) => {
+    const settings = await readSettings(client, deployment.omnibus);
+    const permission = {
+      contracts: { acl: settings.acl },
+      entity: settings.keysManager,
+      app: settings.registry.address,
+      role: settings.role,
+    };
+    await checks.accessControl.checkAragonPermissionGranted({ ...permission, args: [settings.operatorId] });
+    await checks.accessControl.checkAragonPermissionNotGranted({ ...permission, args: [settings.operatorId + 1n] });
+    await checks.stakingRouter.checkNodeOperator({
+      stakingModule: settings.registry,
+      operatorId: settings.operatorId,
+      active: false,
+      name: settings.name,
+      rewardAddress: settings.rewardAddress,
+    });
+    await checks.stakingRouter.checkNodeOperatorTargetValidatorsCount({
+      stakingModule: settings.registry,
+      operatorId: settings.operatorId,
+      targetLimitMode: settings.targetLimitMode,
+      targetValidatorsCount: settings.targetValidatorsCount,
+    });
+  },
 });

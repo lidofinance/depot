@@ -124,4 +124,8 @@ export default Omnibus.create({
     ]);
     await checkApp(client, vote, true);
   },
+
+  testFinalState: async ({ client, deployment }) => {
+    await checkApp(client, await readVote(client, deployment.omnibus.address), true);
+  },
 });
