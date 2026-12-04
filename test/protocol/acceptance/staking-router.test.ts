@@ -78,7 +78,7 @@ const configurations = {
         name: "Community Staking 0x02",
         stakingModuleFee: 200,
         treasuryFee: 800,
-        stakeShareLimit: 1,
+        stakeShareLimit: 50,
         status: 0,
         priorityExitShareThreshold: 240,
         maxDepositsPerBlock: 30n,

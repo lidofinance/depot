@@ -56,6 +56,7 @@ const configurations = {
     busImplementation: "0xFfDe8Acab9D7037f29198Ad03ad6d05bac8B0a2E",
     migrator: "0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7",
     migratorImplementation: "0x6Fb4c152F092373dD71f0C07C83c1E77406599aB",
+    publishers: ["0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7", "0xc8a7F4917cA03FDCD24a5E11A48Ab448318976e7"],
     agent: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     locator: "0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb",
     stakingRouter: "0xFdDf38947aFB03C621C71b06C9C70bce73f12999",
@@ -71,6 +72,7 @@ const configurations = {
     busImplementation: "0x2908c4B32548D8799fDc601C1a75E7d5C2FbC556",
     migrator: "0x747d357F5b6410B80Eb63406FaC5E2A91131B4f8",
     migratorImplementation: "0x8BF11ead77fFe142AB27BE486Bc5aB22D9baF520",
+    publishers: ["0x747d357F5b6410B80Eb63406FaC5E2A91131B4f8"],
     agent: "0x0534aA41907c9631fae990960bCC72d75fA7cfeD",
     locator: "0xe2EF9536DAAAEBFf5b1c130957AB3E80056b06D8",
     stakingRouter: "0xCc820558B39ee15C7C45B59390B503b83fb499A8",
@@ -213,7 +215,7 @@ describe("Consolidation acceptance", function () {
     it("has exactly the expected role holders", async function () {
       for (const [name, members] of [
         ["DEFAULT_ADMIN_ROLE", [expected.agent]],
-        ["PUBLISH_ROLE", [expected.migrator]],
+        ["PUBLISH_ROLE", expected.publishers],
         ["REMOVE_ROLE", [expected.committee]],
         ["MANAGE_ROLE", []],
       ] as const) {
