@@ -1,16 +1,12 @@
-import { SUPPORTED_NETWORKS } from "../constants";
+import { HardhatPluginError } from "hardhat/plugins";
 
-export class UnsupportedNetworkError extends Error {
-  constructor(networkName: string) {
-    super(
-      `Network "${networkName}" is not supported. ` +
-        `Supported networks: ${SUPPORTED_NETWORKS.join(", ")}`,
-    );
+/** Expected failure: Hardhat prints a plugin error as one line without a stack trace */
+export class KnownError extends HardhatPluginError {
+  constructor(message: string, cause?: Error) {
+    super("depot", message, cause);
   }
 }
 
-export class EnvVariableMissingError extends Error {
-  constructor(variableName: string) {
-    super(`${variableName} ENV variable wasn't set. Please set ${variableName} in the .env file`);
-  }
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

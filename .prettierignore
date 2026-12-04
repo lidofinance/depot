@@ -1,0 +1,8 @@
+# ignore auto-generated files
+coverage
+package-lock.json
+
+# vendored dependencies
+lib
+artifacts
+cache

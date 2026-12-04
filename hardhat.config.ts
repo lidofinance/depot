@@ -1,19 +1,46 @@
 import "dotenv/config";
-import { HardhatUserConfig, extendEnvironment, extendProvider } from "hardhat/config";
-import "@nomicfoundation/hardhat-toolbox";
+import { HardhatUserConfig } from "hardhat/config";
 
-import "./tasks";
+import * as env from "./src/common/env";
+import { omnibusTaskBuilders } from "./tasks/omnibuses";
+import { keystoreTaskBuilders } from "./tasks/keystores";
+import { abiTaskBuilders } from "./tasks/abi";
+
+import { ContractInfoResolver } from "./src/contract-info-resolver/contract-info-resolver";
+import { withCliErrorBoundary } from "./src/hardhat/task-errors";
+
+const etherscanToken = env.ETHERSCAN_TOKEN();
+
+if (etherscanToken) {
+  ContractInfoResolver.setEtherscanToken(etherscanToken);
+} else {
+  console.warn(`⚠️  "ETHERSCAN_TOKEN" env variable wasn't set. Some methods may work incorrectly or fail.\n`);
+}
 
 const config: HardhatUserConfig = {
-  solidity: "0.8.18",
-  networks: {
-    hardhat: {
-      chainId: 1,
+  tasks: [...omnibusTaskBuilders, ...keystoreTaskBuilders, ...abiTaskBuilders].map((taskBuilder) =>
+    withCliErrorBoundary(taskBuilder.build()),
+  ),
+  paths: {
+    sources: {
+      solidity: ["contracts", "omnibuses"],
     },
   },
-  typechain: {
-    externalArtifacts: ["interfaces/*.json"],
+  solidity: {
+    version: "0.8.26",
+    settings: {
+      viaIR: true,
+      optimizer: {
+        enabled: true,
+        details: {
+          yulDetails: {
+            optimizerSteps: "u",
+          },
+        },
+      },
+    },
   },
+  networks: {},
 };
 
 export default config;
