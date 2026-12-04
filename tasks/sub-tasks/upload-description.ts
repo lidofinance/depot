@@ -1,51 +1,100 @@
-import prompt from "../../src/common/prompt";
-import { calculateCid, getUrlByCidV1, isCidUploaded } from "../../src/ipfs/utils";
-import { getIpfsProvider, instruction } from "../../src/ipfs/ipfs-provider";
+import { setTimeout as sleep } from "node:timers/promises";
 
-export const uploadDescription = async (name: string, description: string, silent: boolean): Promise<string> => {
+import * as env from "@/src/common/env";
+import { KnownError } from "@/src/common/errors";
+import prompt from "@/src/common/prompt";
+import { isPinnedInLidoCluster, uploadToLidoCluster } from "@/src/ipfs/lido-cluster";
+import { uploadToPinata } from "@/src/ipfs/pinata";
+import { calculateCid, findServedUrl } from "@/src/ipfs/utils";
+
+const CHECK_ATTEMPTS = 10;
+const CHECK_INTERVAL_MS = 3000;
+
+/** Repeats `check` until it passes, `false` when no attempt does. */
+const waitUntil = async (check: () => Promise<boolean>) => {
+  for (let attempt = 1; attempt <= CHECK_ATTEMPTS; attempt++) {
+    if (attempt > 1) {
+      await sleep(CHECK_INTERVAL_MS);
+    }
+    if (await check()) {
+      return true;
+    }
+  }
+  return false;
+};
+
+export const uploadDescription = async (name: string, description: string): Promise<void> => {
   const calculatedCid = await calculateCid(description);
-  const descriptionUrl = getUrlByCidV1(calculatedCid);
+  const isClusterConfigured = Boolean(env.IPFS_CLUSTER_TOKEN());
 
   console.log(`Fetching description from IPFS...`);
-  const isUploaded = await isCidUploaded(calculatedCid);
-  const ipfsProvider = await getIpfsProvider();
-
-  if (isUploaded) {
-    console.log(`The description is already available ${descriptionUrl}.`);
-    return descriptionUrl; // continue with prev uploaded
+  const [servedUrl, isPinnedInCluster] = await Promise.all([
+    findServedUrl(calculatedCid),
+    isPinnedInLidoCluster(calculatedCid),
+  ]);
+  // a copy served only by Pinata still needs the cluster pin
+  if (servedUrl !== undefined && (!isClusterConfigured || isPinnedInCluster)) {
+    console.log(`The description is already available ${servedUrl}.`);
+    return;
   }
 
-  console.log(`Description is not uploaded to IPFS`);
   console.log(`Uploading the description to IPFS...`);
 
-  if (!ipfsProvider) {
+  const [clusterCid, pinataCid] = await Promise.all([
+    uploadToLidoCluster(description, name),
+    uploadToPinata(description, name),
+  ]);
+  const uploads = [
+    { service: "Lido IPFS cluster", cid: clusterCid },
+    { service: "Pinata", cid: pinataCid },
+  ];
+
+  if (uploads.every(({ cid }) => cid === null)) {
     console.log(
-      `You have filled vote's description. In order for it work correctly you need to upload description to IPFS. This can be done in two ways. The first way is automatic - ${instruction}. The second way is manual - upload description to IPFS yourself, CID should be ${calculatedCid}`,
+      `IPFS_CLUSTER_TOKEN and PINATA_JWT are not set, so the description is not uploaded. Set either of them, or upload ${name}.ipfs.md to IPFS yourself, CID should be ${calculatedCid}`,
     );
-    await prompt.confirmOrAbort(
-      `You could upload description later. Do you want to continue without uploading? `,
-      silent,
-    );
-    return descriptionUrl; // continue without uploading
+    await prompt.confirmOrAbort(`You could upload description later. Do you want to continue without uploading?`);
+    return;
   }
 
-  const cid = await ipfsProvider.uploadStringToIpfs(description, name);
-  if (!cid) {
-    await prompt.confirmOrAbort(
-      `Vote description not uploaded. You could upload description later. Do you want to continue without upload?`,
-      silent,
-    );
-    return descriptionUrl; // continue after failed uploading
+  if (clusterCid === "") {
+    throw new KnownError(`The upload to the Lido IPFS cluster failed, see the error above`);
   }
 
-  if (cid !== calculatedCid) {
-    await prompt.confirmOrAbort(
-      `Vote description uploaded with error, cid doesn't match. You could upload description later. Do you want to continue without upload?`,
-      silent,
-    );
-    return descriptionUrl; // continue after failed uploading
+  // the on-chain link names the local CID, so other pinned bytes leave it dead
+  for (const { service, cid } of uploads) {
+    if (cid && cid !== calculatedCid) {
+      throw new KnownError(
+        `${service} pinned the description as ${cid}, expected ${calculatedCid}. ` +
+          `Pin the exact ${name}.ipfs.md bytes before the launch`,
+      );
+    }
   }
 
-  console.log(`Description uploaded to IPFS ${getUrlByCidV1(cid)} !`);
-  return descriptionUrl; // continue after success uploading
+  const uploadedTo = uploads.filter(({ cid }) => cid).map(({ service }) => service);
+  if (uploadedTo.length === 0) {
+    await prompt.confirmOrAbort(
+      `The Pinata upload failed, so the description is not uploaded. You could upload it later. Do you want to continue without uploading?`,
+    );
+    return;
+  }
+
+  if (clusterCid) {
+    const isPinned = await waitUntil(() => isPinnedInLidoCluster(calculatedCid));
+    if (!isPinned) {
+      throw new KnownError(`The Lido IPFS cluster has not pinned ${calculatedCid}`);
+    }
+    console.log(`The Lido IPFS cluster pinned ${calculatedCid}`);
+  }
+
+  console.log(`Description uploaded to ${uploadedTo.join(" and ")}, waiting for a gateway to serve it...`);
+
+  const isServed = await waitUntil(async () => (await findServedUrl(calculatedCid)) !== undefined);
+  if (isServed) {
+    console.log(`Description ${calculatedCid} is served by an IPFS gateway`);
+    return;
+  }
+  await prompt.confirmOrAbort(
+    `No IPFS gateway serves the uploaded description ${calculatedCid} yet, so the vote page may show no text. Do you want to continue?`,
+  );
 };

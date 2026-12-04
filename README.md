@@ -1,409 +1,106 @@
 # 👷🏼 Depot
 
-The purpose of this repo is to build, test and run omnibuses.
+Depot builds, tests and launches Lido governance omnibuses. The Solidity vote contract defines the calls and Aragon EVM script; its TypeScript wrapper verifies state and events and handles custom deployment when needed.
 
 ## Install
 
-Install Node.js (includes npm) - https://nodejs.org/en/download
-Install nvm - https://github.com/nvm-sh/nvm
+Requirements: Node 22 (`.nvmrc`), Foundry nightly, Docker (`omnibus:multi-test` only).
 
-Install docker - https://docs.docker.com/engine/install/
-
-## Omnibus
-
-The main purpose of the omnibus is to prepare the EVM script that will be executed if the vote is successful. The voting EVM script is built from the omnibus items defined in the omnibus. During the run, the omnibus will call the
-
-```
-newVote(bytes executionScript, string metadata, bool castVote, bool executesIfDecided)
-```
-
-[function of the voting contract](https://github.com/aragon/aragon-apps/blob/b72da2c6606a361d0160d5d78fb534018ba3ce91/apps/voting/contracts/Voting.sol#L138) with the prepared script and description.
-
-### Omnibus documentation
-
-For the current human-readable writing guide and examples, use:
-
-- [docs/omnibuses/README.md](./docs/omnibuses/README.md)
-- [docs/omnibuses/WRITING_OMNIBUS.md](./docs/omnibuses/WRITING_OMNIBUS.md)
-
-### Agent workflow (Codex / Claude)
-
-Recommended flow when using agents:
-
-1. Start with command to the agent: `omnibus create`.
-2. Agent (or you manually) creates a new omnibus from template:
-   ```bash
-   npm run omnibus:create
-   ```
-3. Open `omnibuses/<omnibus_name>/<omnibus_name>.md` and fill description in block:
-   ```md
-   <!-- OMNIBUS_DESCRIPTION -->
-   ... free-form action list and context ...
-   <!-- OMNIBUS_DESCRIPTION -->
-   ```
-4. Ask the agent to transform that description into concrete omnibus items in `<omnibus_name>.ts`.
-5. Decide contract mode:
-   - no contract: keep regular omnibus script
-   - with contract: generate dedicated Solidity omnibus contract
-6. Contract generation is opt-in and must be explicitly requested by user.
-7. If contract mode is needed, generate Solidity contract from the omnibus script:
-   ```bash
-   npm run omnibus:contract -- <omnibus_name>
-   ```
-8. Immediately compile generated Solidity contract:
-   ```bash
-   npm run omnibus:build -- <omnibus_name>
-   ```
-9. For contract mode, ensure omnibus `.ts` has `deploy()` (returning `omnibus`) or explicit `deployment` mapping.
-10. Finalize calls/events/tests with the agent, then validate and run:
-   ```bash
-   npm run omnibus:test -- <omnibus_name>
-   npm run omnibus:simulate -- <omnibus_name>
-   npm run omnibus:run -- <omnibus_name>
-   ```
-
-## Omnibus Item
-
-Each omnibus is made up of items. An omnibus item is the basic building block of each omnibus. It represents a single on-chain action (such as changing protocol settings, granting or revoking access, transferring tokens, etc). In code, it is represented as an object containing
-
-- `title` - arbitrary name of the current item
-- `evmCall` - EVM call script for this item, which is added to the entire voting script and executed after voting is enacted. Call encoding funtion can be found [here](https://github.com/lidofinance/depot/blob/811b1df686e935e2df71c1ed5168271afc6e6874/src/votes/vote-script.ts#L105)
-- `expectedEvents` - expected on-chain events that should be fired after the vote is executed (used as a means of self-verification procedure)
-
-```typescript
-interface OmnibusItem {
-  title: string;
-  evmCall: FormattedEvmCall;
-  expectedEvents: EventCheck[];
-}
-```
-
-## Keystores
-
-Keystores allow you to securely store your private keys and use them in the process of running omnibuses.
-
-## Installation
-
-1. Due to proper work of all Depot features like simulating, testing, etc you have to have running [local hardhat node](https://github.com/lidofinance/hardhat-node)
-2. Clone the repo
-   ```shell
-   git clone git@github.com:lidofinance/depot.git
-   ```
-3. Change dir
-   ```shell
-   cd depot
-   ```
-4. Use required Node.js version
-   ```shell
-   nvm use
-   ```
-5. Install dependencies via
-   ```shell
-   npm install
-   ```
-6. Types will be generated automatically via postinstall script
-7. Seed the `.env` file from the `.env.example`
-   ```shell
-   cp .env.example .env1
-   ```
-8. Fill variables in
-
-Useful commands for onboarding:
-
-1. List of available tasks
-   ```shell
-   hardhat --help
-   ```
-2. Task info
-   ```shell
-   hardhat <task-name> --help
-   ```
-3. Other short calls in file `paskage.json` in `scripts` -> `example:....`
-
-## Writing omnibuses
-
-You need to create a new file in the [omnibuses](./src/omnibuses) folder.
-Naming convention is to name omnibuses `${YYYY_MM_DD}.ts`.
-
-Writing an omnibus essentially means packing a bunch of omnibus items into an `omnibuses.create` call along with the additional parametres:
-
-- `network` - one of the allowed network names. At the moment it's `mainnet` and `holesky`
-
-and exporting the result as the default export of a module.
-
-### Writing Omnibus Items
-
-Omnibus Item can be written in two ways:
-
-1. Use predefined blueprints. You can find all available blueprints in the [blueprints](./src/omnibuses/blueprints) folder. You can also write your own blueprints: [Writing Omnibus Blueprints](src/omnibuses/blueprints/README.md).
-2. Write the item from scratch following the interface above.
-
-### Omnibus example
-
-Using blueprints:
-
-```typescript
-export default omnibuses.create({
-  network: "mainnet",
-  items: ({ blueprints, contracts }) => [
-    blueprints.tokens.transferLDO({
-      title: "Transfer 180,000 LDO to Pool Maintenance Labs Ltd. (PML) multisig",
-      to: "0x17F6b2C738a63a8D3A113a228cfd0b373244633D",
-      amount: 180_000n * 10n ** 18n,
-    }),
-  ],
-});
-```
-
-Writing item by scratch:
-
-```typescript
-export default omnibuses.create({
-  network: "mainnet",
-  items: ({ contracts }) => [
-    {
-      title: "Transfer 180,000 LDO to Pool Maintenance Labs Ltd. (PML) multisig",
-      evmCall: call(contracts.finance.newImmediatePayment, [
-        contracts.ldo,
-        "0x17F6b2C738a63a8D3A113a228cfd0b373244633D",
-        180_000n * 10n ** 18n,
-        "Transfer 180,000 LDO to Pool Maintenance Labs Ltd. (PML) multisig",
-      ]),
-      expectedEvents: [
-        event(contracts.callsScript, "LogScriptCall", { emitter: contracts.voting }),
-        event(contracts.finance, "NewPeriod", undefined, { optional: true }),
-        event(contracts.finance, "NewTransaction", {
-          args: [
-            undefined,
-            false,
-            "0x17F6b2C738a63a8D3A113a228cfd0b373244633D",
-            180_000n * 10n ** 18n,
-            "Transfer 180,000 LDO to Pool Maintenance Labs Ltd. (PML) multisig",
-          ],
-        }),
-        event(contracts.ldo, "Transfer", {
-          args: [contracts.agent, "0x17F6b2C738a63a8D3A113a228cfd0b373244633D", 180_000n * 10n ** 18n],
-        }),
-        event(contracts.agent, "VaultTransfer", {
-          args: [contracts.ldo, "0x17F6b2C738a63a8D3A113a228cfd0b373244633D", 180_000n * 10n ** 18n],
-        }),
-      ],
-    },
-  ],
-});
-```
-
-:::info
-The two examples above are equivalent. The first one uses blueprint [transferLDO](src/omnibuses/blueprints/tokens.ts)
-and the second one uses custom item with the same logic.
-:::
-
-You can find the detailed example of the omnibus in this [file](./omnibuses/_example_regular_omnibus/_example_regular_omnibus.ts).
-
-## Testing omnibus
-
-Each omnibus MUST be thoroughly tested before running on the mainnet.
-
-### Writing tests
-
-To test an omnibus you need to create a new file in the [omnibuses](./omnibuses) folder with the same name as the omnibus file but with the `.spec.ts` extension.
-
-Basic test structure:
-
-```typescript
-describe("Testing --OMNIBUS_NAME--", () => {
-  let enactReceipt: Receipt;
-  let snapshotId: string;
-
-  // Take snapshot and revert it after all tests for the local runs.
-  before(async () => {
-    snapshotId = await provider.send("evm_snapshot", []);
-  });
-
-  after(async () => {
-    await provider.send("evm_revert", [snapshotId]);
-  });
-
-  // Test suites
-  // Pre-flight checks
-  describe("Check network state before voting...", () => {
-    it("Do some pre-flight checks", async () => {
-      // Do some pre-flight checks.
-    });
-  });
-
-  // Enact omnibus and check network state after voting
-  describe("Enact omnibus and check network state after voting...", () => {
-    // Set any variables you need to check after the omnibus is enacted.
-    // let someVariable: any;
-
-    before(async () => {
-      // Do some before run requests.
-
-      // Start and enact omnibus. Keep receipt to check events.
-      enactReceipt = await enactOmnibus(omnibus, provider);
-      console.log("    Omnibus enacted successfully. Running checks...");
-    });
-
-    describe("Checks for the first action", () => {
-      it("Do some post-run checks", async () => {
-        // Do some post-run checks.
-      });
-    });
-  });
-
-  // Check fired events
-  describe("Check fired events...", () => {
-    it("All expected events were fired", () => {
-      events.checkOmnibusEvents(omnibus.items, enactReceipt);
-    });
-  });
-});
-```
-
-To improve readability you can group tests in suites by the logic (check the example above).
-
-### Predefined checks
-
-There are some predefined checks that you can use in your tests. You can find them in the [checks](./src/omnibuses/checks) folder. You're free to use the predefined checks as well as the custom ones.
-
-Read more about checks [here](./src/omnibuses/checks/README.md).
-
-### Check fired events
-
-If omnibus items were written correctly, you shouldn't do anything for the events check, it will be done automatically. If item is built from the blueprint, all expected events are already listed in the blueprint.
-
-:::warning
-All expected events MUST be defined in the omnibus items. If there will be any
-unexpected events, the test will fail. If the event was described in the omnibus actions, but wasn't fired, the test will fail too.
-:::
-
-### Running tests
-
-To run omnibus test you should run the following command:
+### macOS and Linux
 
 ```bash
-npm run omnibus:test -- ${OMNIBUS_NAME}
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
+curl -L https://foundry.paradigm.xyz | bash
+# restart the shell
+foundryup --install nightly
 ```
 
-Where `${OMNIBUS_NAME}` is the name of the file in the [omnibuses](./omnibuses) folder without `.ts` extension.
+Docker:
 
-## Keystores
+- Docker Desktop: Memory ≥ 12 GB (the core suite is killed at 8 GB).
+- Apple Silicon: set `IMAGE_PLATFORM_CORE=linux/amd64` and `IMAGE_PLATFORM_STAKING_MODULES=linux/amd64` in `.env`.
+- Docker Engine on Linux, without Docker Desktop: add `ETH_LOCAL_RPC_BIND_IP=0.0.0.0` to `.env`. Depot starts the fork node on `127.0.0.1:8545` and test containers reach it through `host.docker.internal`; Docker Desktop forwards this address to the node, Docker Engine does not, so the node must listen on all interfaces.
 
-To run omnibus you need to have a keystore with the private key. To set it up you have
-to run the following command:
+### Windows (WSL2)
+
+Follow the section above inside Ubuntu, then:
+
+1. WSL memory: create `%UserProfile%\.wslconfig`, then run `wsl --shutdown` in PowerShell. WSL gets half of the host RAM by default; the core suite is killed at 8 GB.
+   ```ini
+   [wsl2]
+   memory=12GB
+   ```
+   Optional: add `swap=8GB` as a safety net if the host has less than 16 GB RAM.
+2. Keep the repository under `~`, not `/mnt/c`.
+
+### Setup
 
 ```bash
-npm run ks:add -- ${KEYSTORE_NAME}
+git submodule update --init
+nvm install
+npm ci
+cp .env.example .env # set ETH_MAINNET_RPC_URL (archive node), ETH_HOODI_RPC_URL for Hoodi
 ```
 
-Where `${KEYSTORE_NAME}` can be anything you're comfortable with.
-
-To list all available keystores you can run the following command:
+### Verify the installation
 
 ```bash
-npm run ks:ls
+npx hardhat compile
+npm run types && npm test && npm run test:sol
+npm run omnibus:test -- _example_tiny_omnibus                     # needs ETH_MAINNET_RPC_URL
+npm run omnibus:multi-test -- _example_tiny_omnibus --repo stonks # needs ETH_MAINNET_RPC_URL and Docker
 ```
 
-To remove keystore you can run the following command:
+The last two commands run the example on a fresh mainnet fork: if they start and then fail in a check, the cause may be the current chain state rather than the installation.
+
+Exit 137 or SIGKILL in Docker suites: raise Docker or WSL memory.
+
+## Write an omnibus
+
+Start with [the writing guide](docs/omnibuses/WRITING_OMNIBUS.md) and [examples catalogue](docs/omnibuses/README.md).
+
+1. Run `npm run omnibus:create`: choose the network, enter the omnibus name `<name>` (`yyyy_mm_dd` or `yyyy_mm_dd_suffix`, e.g. `2026_12_01`) and whether the vote upgrades the protocol. It creates `omnibuses/ongoing/<network>/<name>/` with four files:
+
+   | File                 | Content                                                                                                  |
+   | -------------------- | -------------------------------------------------------------------------------------------------------- |
+   | `<name>.md`          | Vote items in execution order with exact addresses and amounts; DG proposal descriptions. Not published. |
+   | `<name>.ipfs.md`     | Public vote text. `omnibus:launch` uploads it to IPFS as is; it cannot change after the launch.          |
+   | `Omnibus_<name>.sol` | Vote contract: the calls of every item from `<name>.md`.                                                 |
+   | `<name>.ts`          | Test wrapper: network, `voteId` after the launch, state and event checks.                                |
+
+   The tooling adds the rest: `omnibus:test` and `omnibus:launch` write `<name>.evm-script.hex`; in `<name>.ts`, `omnibus:deploy --broadcast` records `deployment` (a custom `deploy` prints it to paste), `omnibus:launch --broadcast` records `voteId` and `omnibus:archive` records the `Voting outcome` comment. The [executed example](omnibuses/examples/_example_executed_omnibus) shows the result.
+
+2. Fill `<name>.md` and `<name>.ipfs.md`.
+3. Implement `Omnibus_<name>.sol` and `<name>.ts`, by hand or with the agent prompt below.
+4. Build with `npm run omnibus:build -- <name>` and [test](#test-an-omnibus) before deployment or launch. No command checks the addresses: a reviewer other than the author confirms each one against an official source ([Addresses and titles](docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles)).
+
+For agent-assisted work with the [omnibus-writer-sol](.agents/skills/omnibus-writer-sol/SKILL.md) skill, give the agent this prompt after step 2, replacing `<network>` and `<name>`:
+
+```text
+Use the omnibus-writer-sol skill to implement the omnibus <name> from omnibuses/ongoing/<network>/<name>/<name>.md: write the Solidity contract and the TypeScript test, then build it and run omnibus:test. Ask me about anything the description does not specify; do not deploy or launch.
+```
+
+Use `npm run abi:sync -- <ContractName>` (e.g. `StakingRouter`) when a required ABI/interface is missing or stale; it generates the TypeScript ABI and Solidity interface for that contract. Follow [ABI sync](docs/ABI_SYNC.md) for source selection, proxy handling, filtering and verification. Confirm the intended deployment/version first.
+
+## Test an omnibus
 
 ```bash
-npm run ks:del -- ${KEYSTORE_NAME}
+npm run omnibus:test -- <name>       # vote, DG proposals and checks on a local fork
+npm run omnibus:multi-test -- <name> # regression suites of other repositories after the vote
+npx hardhat omnibus:trace <name>     # call trace of the vote execution
 ```
 
-To generate a new keystore you can run the following command:
+- `<name>`: the omnibus name given to `omnibus:create`.
+- Fork block: a new fork starts at the latest block; a node already running on port 8545 is reused with its current state. `--fork-block <block>` pins the block for `omnibus:test` and `omnibus:multi-test` (`omnibus:trace` does not accept it); needed only to replay an already executed vote.
+- `--repo core|scripts|dual-governance|staking-modules|stonks` limits multi-test to one repository.
+- `omnibus:multi-test` is required before deployment and launch, and `omnibus:test` does not run it: the author starts it once the vote items are final ([Cross-repository checks](docs/omnibuses/WRITING_OMNIBUS.md#cross-repository-checks)).
 
-```bash
-npm run ks:gen -- ${KEYSTORE_NAME}
-```
+Details: [writing guide](docs/omnibuses/WRITING_OMNIBUS.md); Depot's own tests: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-To change the keystore password you can run the following command:
+## Deployment and launch
 
-```bash
-npm run ks:pwd -- ${KEYSTORE_NAME}
-```
+Use `npx hardhat omnibus:deploy <name>` and `npx hardhat omnibus:launch <name>` for local rehearsals on a local dev node, without unlocking the key or uploading to IPFS. Public transactions require `--broadcast`, typing the network name to confirm, and are performed only by a human. Follow the [deployment runbook](docs/omnibuses/WRITING_OMNIBUS.md#7-rehearse-deployment-and-launch) before running either path.
 
-## Run omnibus
+## Contributing
 
-To run omnibus you need to run the following command:
-
-```bash
-npm run omnibus:run -- ${OMNIBUS_NAME}
-```
-
-Where `${OMNIBUS_NAME}` is the name of the file in the [omnibuses](./src/omnibuses) folder without `.ts` extension. While the script is running, it should print all calls made to the network and ask for your confirmation to continue. After deployment, you should see the following message:
-
-```
-Omnibus successfully launched 🎉!
-Details:
-    Vote ID: 000
-    Block number: 12345678
-    Launch date: 01 Jan 1970
-```
-
-You have to set vote ID in the omnibus file. Also, you can add launch date to the comments if it looks relevant.
-
-# Examples
-
-Test tiny omnibus at mainnet
-
-```shell
-  npm run omnibus:test -- _example_tiny_holesky_omnibus
-```
-
-Test tiny omnibus at holesky
-
-```shell
-  npm run omnibus:test -- _example_tiny_holesky_omnibus
-```
-
-Run tiny omnibus at holesky (you will need to add keystone first)
-
-```shell
-  npm run omnibus:run -- _example_tiny_holesky_omnibus --rpc remote --test-account false --network holesky
-```
-
-### Run tests from other repos at mainnet
-
-Logs in log directory - [logs](./logs)
-
-Multitest params description:
-
-```shell
-  hardhat omnibus:multi-test -- help
-```
-
-Run tiny omnibus and test form `mount` folder in other repos env
-
-```shell
-  hardhat omnibus:multi-test _example_tiny_omnibus --mount-tests true --pattern default --hide-debug true
-```
-
-Run tiny omnibus and regression tests in other repos env
-
-```shell
-  hardhat omnibus:multi-test _example_tiny_omnibus --hide-debug true
-```
-
-# Project structure
-
-This project is structured as follows:
-
-- [archive](./archive) - Old omnibuses and tests
-- [interfaces](./interfaces) - ABI's of Lido contracts
-- [omnibuses](./omnibuses) - Actual omnibuses
-- [docs](./docs) - Human-readable documentation and guides
-- [src](./src) - Source code:
-  - [common](./src/common) - Common utils and helpers
-  - [contract-info-resolver](./src/contract-info-resolver) - Contract info resolver. Used to get contracts info from Etherscan
-  - [contracts](./src/contracts) - Contracts helpers
-  - [hardhat-keystores](./src/hardhat-keystores) - Keystores helpers
-  - [lido](./src/lido) - Lido contracts
-  - [omnibuses](./src/omnibuses) - Collection of omnibus related stuff - blueprints, checks, tools and structures.
-    - [blueprints](./src/omnibuses/blueprints) - Omnibus blueprints
-    - [checks](./src/omnibuses/checks) - Omnibus checks
-    - [tools](./src/omnibuses/tools) - Omnibus tools and helpers
-  - [providers](./src/providers) - Helpers for working with providers
-  - [traces](./src/traces) - Transaction tracing toolset
-  - [votes](./src/aragon-votes-tools) - Voting toolset
-- [tasks](./tasks) - Omnibuses Hardhat tasks. Main entrypoint for running omnibuses.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for TypeScript, ESM, testing and formatting conventions. Agents start with [AGENTS.md](AGENTS.md). To inspect available task arguments, run `npx hardhat --help` or `npx hardhat <task-name> --help`.
