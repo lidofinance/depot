@@ -58,6 +58,13 @@ export type {
   VoteStage,
 } from "./omnibus-types";
 
+const STAGE_NOTES: Record<VoteStage, string> = {
+  "not-launched": "is created on the fork",
+  voting: "is not executed yet",
+  "dg-pending": "is executed, its DG proposals are pending",
+  executed: "is fully executed",
+};
+
 export class Omnibus<
   $Network extends NetworkName = NetworkName,
   $DeployedContracts extends Record<string, Contract> = Record<string, Contract>,
@@ -327,8 +334,10 @@ export class Omnibus<
   // ---
 
   async passOmnibus(client: DevRpcClient) {
-    console.log("Passing omnibus...");
-    const { voteId, submittedProposalIds, executeReceipt } = await this.#passOmnibus(client);
+    const { stage, vote } = await this.#readStage(client);
+    console.log(`Passing omnibus ${this.name}...`);
+    await this.#logStage(client, stage);
+    const { voteId, submittedProposalIds, executeReceipt } = await this.#passOmnibus(client, undefined, vote);
     console.log(`Omnibus launched, aragon vote id = ${voteId}`);
     console.log(`Passing proposals: [${submittedProposalIds}]`);
     await processPendingProposals(client, submittedProposalIds, executeReceipt.blockNumber);
@@ -349,28 +358,13 @@ export class Omnibus<
       );
     }
 
-    let stage: VoteStage = "not-launched";
-    let vote: VoteState | undefined;
-    let execution: VoteExecution | null = null;
-    if (this.#config.voteId !== undefined) {
-      const onChainVoteId = BigInt(this.#config.voteId);
-      vote = await this.#readLaunchedVote(client, onChainVoteId);
-      stage = "voting";
-      if (vote.executed) {
-        execution = await readVoteExecution(client, onChainVoteId, vote.snapshotBlock);
-        const cancelled = execution.proposals.find((proposal) => proposal.status === ProposalStatus.Cancelled);
-        if (cancelled) {
-          throw new KnownError(`Proposal ${cancelled.id} is cancelled, nothing to test`);
-        }
-        stage = execution.proposals.every((proposal) => proposal.status === ProposalStatus.Executed)
-          ? "executed"
-          : "dg-pending";
-        await this.#assertOnChainProposalCalls(
-          client,
-          onChainVoteId,
-          execution.proposals.map((proposal) => proposal.id),
-        );
-      }
+    const { stage, vote, execution } = await this.#readStage(client);
+    if (execution && this.#config.voteId !== undefined) {
+      await this.#assertOnChainProposalCalls(
+        client,
+        BigInt(this.#config.voteId),
+        execution.proposals.map((proposal) => proposal.id),
+      );
     }
     if (execution && snapshotHooks) {
       throw new Error(`Upgrade snapshots need a vote whose Aragon part is not executed yet`);
@@ -451,6 +445,7 @@ export class Omnibus<
       summary.push(`${chalk.yellow("-")} ${name}: not applicable, ${reason}`);
 
     console.log(chalk.bold(`⏳Testing the Omnibus ${this.name} on the "${this.network}" network`));
+    await this.#logStage(client, stage);
 
     const snapshot = await client.snapshot();
 
@@ -636,6 +631,37 @@ export class Omnibus<
     });
 
     return strBuilder.join("\n");
+  }
+
+  /** Throws when a DG proposal of the vote is cancelled. */
+  async #readStage(
+    client: RpcClient,
+  ): Promise<{ stage: VoteStage; vote?: VoteState; execution: VoteExecution | null }> {
+    if (this.#config.voteId === undefined) {
+      return { stage: "not-launched", execution: null };
+    }
+    const voteId = BigInt(this.#config.voteId);
+    const vote = await this.#readLaunchedVote(client, voteId);
+    if (!vote.executed) {
+      return { stage: "voting", vote, execution: null };
+    }
+    const execution = await readVoteExecution(client, voteId, vote.snapshotBlock);
+    const cancelled = execution.proposals.find((proposal) => proposal.status === ProposalStatus.Cancelled);
+    if (cancelled) {
+      throw new KnownError(`Proposal ${cancelled.id} is cancelled, nothing to test`);
+    }
+    const stage = execution.proposals.every((proposal) => proposal.status === ProposalStatus.Executed)
+      ? "executed"
+      : "dg-pending";
+    return { stage, vote, execution };
+  }
+
+  async #logStage(client: RpcClient, stage: VoteStage) {
+    const voteLabel = this.#config.voteId === undefined ? "vote" : `vote ${this.#config.voteId}`;
+    const blockNumber = await client.getBlockNumber();
+    console.log(
+      fmt.padded(chalk.cyan.bold(`Stage "${stage}": ${voteLabel} ${STAGE_NOTES[stage]}, block ${blockNumber}`)),
+    );
   }
 
   /** `launchedVote` is the state of `voteId` the caller has already read. */
