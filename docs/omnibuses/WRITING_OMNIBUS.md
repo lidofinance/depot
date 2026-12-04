@@ -42,7 +42,7 @@ Use the intended deployment's interfaces from `contracts/interfaces/` with `abi.
 
 ### Addresses and titles
 
-Declare every vote address as a local named constant with its literal value visible in that vote file, including infrastructure addresses and zero addresses. Use those constants in calls and in the TS wrapper when a reading handle needs an address; never inline an address literal in a call. The shared registries serve infrastructure; importing an address or aliasing an imported address in a vote does not satisfy the rule. A historical vote-scoped address is not a reason to overwrite the current registry.
+Declare every vote address as a local named constant with its literal value visible in that vote file, including infrastructure addresses and zero addresses; the `.sol` and the TS wrapper each declare their own. Use those constants in calls, reading handles and expected values; never inline an address literal in a call. The shared registries serve infrastructure; importing an address or aliasing an imported address in a vote does not satisfy the rule. A historical vote-scoped address is not a reason to overwrite the current registry.
 
 Review enforces this rule; no tool checks vote addresses. A PR that changes a vote is not approved until a reviewer other than the author has:
 
@@ -59,7 +59,7 @@ Choose the execution route from the target's authority: Voting, DG executor or A
 
 Export `Omnibus.create({ network, upgrade, testVote, testProposal?, testFinalState? })`. Keep `voteId` undefined: `omnibus:launch --broadcast` records it. There is no TS `calls` builder, blueprint or contract-generation step: the runtime reads calls and script from the deployed Solidity contract and checks their consistency.
 
-- In `testVote`, read before-state, await `passOmnibus()`, register every `voteEvents.item(title, domainEvents)`, and assert resulting state/balance changes. Read expected public constants through a typed contract ABI, as in [the tiny test](../../omnibuses/examples/_example_tiny_omnibus/_example_tiny_omnibus.ts). Prefer bound `checks.*` from the callback context where they fit.
+- In `testVote`, read before-state, await `passOmnibus()`, register every `voteEvents.item(title, domainEvents)`, and assert resulting state/balance changes. Declare expected values (amounts, recipients, addresses, roles, parameters) as named literals in the wrapper, copied from `<name>.md`, as in [the tiny test](../../omnibuses/examples/_example_tiny_omnibus/_example_tiny_omnibus.ts). From the vote contract, read only item titles and `isValidVoteScript`: a value read back from the payload under test agrees with its typo. Prefer bound `checks.*` from the callback context where they fit.
 - A submitting item still needs `voteEvents.item(title)` when it has no additional domain events. The helper supplies its Voting/DG envelope; this does not check proposal execution.
 - In `testProposal`, await `passProposals()` and register each `proposalEvents[i].call(j, domainEvents)`. For multiple Agent-forwarded calls, supply one array per nested call, including empty groups. See [Agent event grouping](../../.agents/skills/omnibus-writer-sol/HELPERS.md#agent-and-dual-governance).
 - All submitted proposal IDs must be processed before returning. Optional `passProposals(ids)` supports staged execution and returns results in requested ID order; `[]` does not satisfy completion. Keep state and event assertions for each executed call.
@@ -131,6 +131,10 @@ The [upgrade snapshot example](../../omnibuses/examples/_example_upgrade_snapsho
 
 ### Cross-repository checks
 
+`omnibus:multi-test` is required for every vote before public deployment and launch; `omnibus:test` does not cover it. The author runs it, by hand or by asking an agent, once the vote items are final: it is long and needs Docker, so an agent does not run it on its own. The vote is ready when the regression jobs (`repo_*_regression.yml`) are green on a non-draft PR and their logs show the suites ran for this vote: the jobs are skipped on a draft PR and on a PR from a fork, and stay green when no candidate is found.
+
+When a vote intentionally changes a value an external suite expects, the author updates that suite in its repository in the same vote cycle. `scripts` and `core` are not pinned to a commit, so the run picks the update up.
+
 ```bash
 npm run omnibus:multi-test -- <name> --repo staking-modules --fork-block <block>
 npm run omnibus:multi-test -- <name> --repo stonks --fork-block <block>
@@ -149,7 +153,7 @@ npx hardhat omnibus:deploy <name>
 npx hardhat omnibus:launch <name>
 ```
 
-Without `--broadcast` both run only on a hardhat or anvil node at `localhost:$ETH_LOCAL_RPC_PORT` (falling back to the in-process node when nothing listens), send from the selected account by impersonation without unlocking it, and upload nothing to IPFS. With `--broadcast` launch first compares the recorded contract's script and titles with the reviewed source run on a blank in-process node, so the signed script does not rest on the RPC; you type the network name to confirm, `<name>.ipfs.md` is uploaded to IPFS after that (a CID mismatch aborts), and each transaction hash is printed before sending. After a send error or timeout, check the hash and nonce in an explorer instead of rerunning.
+Without `--broadcast` both run only on a hardhat or anvil node at `localhost:$ETH_LOCAL_RPC_PORT` (falling back to the in-process node when nothing listens), send from the selected account by impersonation without unlocking it, and upload nothing to IPFS. With `--broadcast` launch first compares the recorded contract's script and titles with the reviewed source run on a blank in-process node, so the signed script does not rest on the RPC; you type the network name to confirm, and each transaction hash is printed before sending. After the confirmation `<name>.ipfs.md` is uploaded to the Lido IPFS cluster (`IPFS_CLUSTER_TOKEN`) and, when `PINATA_JWT` is set, to Pinata; Hoodi launches use the mainnet cluster too. Without `IPFS_CLUSTER_TOKEN` only Pinata gets the file, and with neither token launch asks whether to continue without uploading. A failed cluster upload, a CID mismatch or a cluster pin that never completes aborts the launch. Launch then waits up to about two minutes for a gateway the governance portal reads to serve the text and asks whether to continue if none does. After a send error or timeout, check the hash and nonce in an explorer instead of rerunning.
 
 `<name>.ipfs.md` is published verbatim and linked on-chain, so it cannot change after launch; launch, including a rehearsal, refuses a missing, empty or template file. An agent may draft it; the author approves the text before launch.
 
@@ -168,6 +172,8 @@ npx hardhat omnibus:launch <name> --broadcast
 
 Successful default broadcast deployment records `deployment.omnibus` in the wrapper; record custom deployment handles explicitly. Launch reads the deployed contract and displays its items and payload. Broadcast launch records `voteId` in the wrapper; every launch then checks `isValidVoteScript(voteId)` of the contract. Local rehearsals record nothing.
 
-After execution, `omnibus:test <name>` checks the executed vote (see section 4). For a recorded `voteId`, `omnibus:test` and `omnibus:archive` also require the on-chain vote description to equal the one built from `<name>.ipfs.md`; without that file (older votes) the check is skipped with a note. `omnibus:archive <name>` reads the network: it moves the vote when the Aragon vote and all its DG proposals are executed, or when the vote finished without result (rejected, or a DG proposal cancelled, with a warning), and refuses otherwise with the unfinished items. `omnibus:pass-aragon-vote <network> <voteId>` passes a not executed vote on the fork, voting only in its main phase, and refuses an executed one.
+Right after recording `deployment.omnibus`, deploy verifies the contract source on Etherscan (`ETHERSCAN_TOKEN`). A failed verification only prints a warning and does not fail the deploy; retry with `npx hardhat omnibus:verify <name>`, and have the contract verified before launch. Verification submits the exact sources and compiler settings of the local build, so deploy from a committed tree and verify from that same commit. Custom `deploy()` contracts are verified manually.
+
+After execution, `omnibus:test <name>` checks the executed vote (see section 4). For a recorded `voteId`, `omnibus:test` and `omnibus:archive` also require the on-chain vote description to equal the one built from `<name>.ipfs.md`; without that file (older votes) the check is skipped with a note. `omnibus:archive <name>` reads the network: it moves the vote when the Aragon vote and all its DG proposals are executed, or when the vote finished without result (rejected, or a DG proposal cancelled, with a warning), and refuses otherwise with the unfinished items. Before the move it asks for the `Voting outcome:` on an editable line prefilled from the network and writes it as the `// Voting outcome: ...` comment on the first line of `<name>.ts`. `omnibus:pass-aragon-vote <network> <voteId>` passes a not executed vote on the fork, voting only in its main phase, and refuses an executed one.
 
 If the payload changes after the audit, fork runs fail on the source comparison (section 5): remove `deployment` from the wrapper, redeploy, let the new address show in the PR diff and have that address re-audited. Launch uses only the recorded address.

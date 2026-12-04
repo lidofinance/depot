@@ -1,5 +1,5 @@
 import { decodeEventLog, encodeEventTopics, encodeFunctionData } from "viem";
-import { RpcClient, WriteContractOptions } from "../network";
+import { NetworkName, RpcClient, WriteContractOptions } from "../network";
 import { EvmScriptParser } from "./evm-script-parser";
 import { HexStrPrefixed } from "../common/bytes";
 import { getEventAbi } from "@/src/contracts";
@@ -7,15 +7,9 @@ import { Voting_ABI } from "@/abi/Voting.abi";
 import { getGovernanceContracts } from "../omnibuses/governance-contracts";
 import { KnownError } from "../common/errors";
 
-export async function startAragonVote(
-  client: RpcClient,
-  evmScript: HexStrPrefixed,
-  description: string,
-  txOptions: WriteContractOptions,
-) {
-  const networkName = client.getNetworkName();
+/** The transaction that starts the vote: TokenManager.forward(Voting.newVote(...)). */
+export function encodeStartVoteTransaction(networkName: NetworkName, evmScript: HexStrPrefixed, description: string) {
   const { voting, tokenManager } = getGovernanceContracts(networkName);
-
   const startVoteScript = EvmScriptParser.encode([
     {
       address: voting.address,
@@ -26,6 +20,22 @@ export async function startAragonVote(
       }),
     },
   ]);
+  return {
+    to: tokenManager.address,
+    data: encodeFunctionData({ abi: tokenManager.abi, functionName: "forward", args: [startVoteScript] }),
+    startVoteScript,
+  };
+}
+
+export async function startAragonVote(
+  client: RpcClient,
+  evmScript: HexStrPrefixed,
+  description: string,
+  txOptions: WriteContractOptions,
+) {
+  const networkName = client.getNetworkName();
+  const { tokenManager } = getGovernanceContracts(networkName);
+  const { startVoteScript } = encodeStartVoteTransaction(networkName, evmScript, description);
 
   const receipt = await client.write(tokenManager, "forward", [startVoteScript], txOptions);
 

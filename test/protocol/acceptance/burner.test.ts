@@ -21,6 +21,7 @@ const configurations = {
     curatedAccounting: "0x7f7356D29aCd915F1934220956c3305808ceB235",
   },
 } as const;
+const mainnetCsm0x02Accounting = "0x3696dDd942A9e156F5D4728505D1b9a32dCef900";
 
 describe("Burner acceptance", function () {
   let client: DevRpcClient;
@@ -53,6 +54,16 @@ describe("Burner acceptance", function () {
     assert.isTrue(
       await client.read(burner, "hasRole", [requestBurnMyStethRole, expected.curatedAccounting]),
       "Curated accounting can request burning its stETH",
+    );
+  });
+
+  it("has the expected mainnet CSM 0x02 accounting burn permission", async function () {
+    if (client.getNetworkName() !== "mainnet") {
+      this.skip();
+    }
+    assert.isTrue(
+      await client.read(burner, "hasRole", [keccak256(toHex("REQUEST_BURN_MY_STETH_ROLE")), mainnetCsm0x02Accounting]),
+      "CSM 0x02 accounting can request burning its stETH",
     );
   });
 });

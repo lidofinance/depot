@@ -1,5 +1,4 @@
 import { assert } from "chai";
-import { parseAbi } from "viem";
 
 import { Agent_ABI } from "@/abi/Agent.abi";
 import { Finance_ABI } from "@/abi/Finance.abi";
@@ -10,6 +9,11 @@ import { expectedEvents as ev, Omnibus } from "@/src/omnibuses";
 const FINANCE = "0xB9E5CBB9CA5b0d659238807E84D0176930753d86";
 const AGENT = "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c";
 const STETH = "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84";
+const RECIPIENT = "0x95B521B4F55a447DB89f6a27f951713fC2035f3F";
+const PAYMENT_AMOUNT = 2500n * 10n ** 18n;
+const PAYMENT_REFERENCE = "Transfer 2500 stETH from Aragon Agent to Lido Labs Foundation operational multisig";
+const ITEM_TITLE =
+  "Transfer 2500 stETH 0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84 from Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c to Lido Labs Foundation operational multisig 0x95B521B4F55a447DB89f6a27f951713fC2035f3F";
 const SOURCE_VOTE_ID = 200n;
 
 const contracts = {
@@ -17,13 +21,6 @@ const contracts = {
   vault: contract(Agent_ABI, AGENT, "Vault"),
   steth: contract(Lido_ABI, STETH, "Steth"),
 };
-
-const voteConstantsAbi = parseAbi([
-  "function PAYMENT_AMOUNT() view returns (uint256)",
-  "function RECIPIENT() view returns (address)",
-  "function PAYMENT_REFERENCE() view returns (string)",
-  "function ITEM_TITLE() view returns (string)",
-]);
 
 export default Omnibus.create({
   network: "mainnet",
@@ -37,43 +34,50 @@ export default Omnibus.create({
       "EVM script differs from mainnet vote #200",
     );
 
-    const voteConstants = contract(voteConstantsAbi, deployment.omnibus.address);
-    const [amount, recipient, reference, title] = await Promise.all([
-      client.read(voteConstants, "PAYMENT_AMOUNT", []),
-      client.read(voteConstants, "RECIPIENT", []),
-      client.read(voteConstants, "PAYMENT_REFERENCE", []),
-      client.read(voteConstants, "ITEM_TITLE", []),
-    ]);
     const { finance, vault, steth } = contracts;
     assert.equal((await client.read(finance, "vault", [])).toLowerCase(), vault.address.toLowerCase());
 
     const [vaultBalance, recipientBalance, vaultShares, recipientShares, shares] = await Promise.all([
       client.read(steth, "balanceOf", [vault.address]),
-      client.read(steth, "balanceOf", [recipient]),
+      client.read(steth, "balanceOf", [RECIPIENT]),
       client.read(steth, "sharesOf", [vault.address]),
-      client.read(steth, "sharesOf", [recipient]),
-      client.read(steth, "getSharesByPooledEth", [amount]),
+      client.read(steth, "sharesOf", [RECIPIENT]),
+      client.read(steth, "getSharesByPooledEth", [PAYMENT_AMOUNT]),
     ]);
-    assert.isTrue(vaultBalance >= amount, "Aragon Agent has insufficient stETH for the payment");
+    assert.isTrue(vaultBalance >= PAYMENT_AMOUNT, "Aragon Agent has insufficient stETH for the payment");
 
     const { voteEvents } = await passOmnibus();
-    voteEvents.item(title, ev.finance.stethPaid(contracts, { recipient, amount, reference, shares }));
+    voteEvents.item(
+      ITEM_TITLE,
+      ev.finance.stethPaid(contracts, {
+        recipient: RECIPIENT,
+        amount: PAYMENT_AMOUNT,
+        reference: PAYMENT_REFERENCE,
+        shares,
+      }),
+    );
 
     await Promise.all([
       checks.tokens.checkERC20Balance({
         token: steth.address,
         account: vault.address,
-        expectedBalance: vaultBalance - amount,
+        expectedBalance: vaultBalance - PAYMENT_AMOUNT,
         epsilon: 2,
       }),
       checks.tokens.checkERC20Balance({
         token: steth.address,
-        account: recipient,
-        expectedBalance: recipientBalance + amount,
+        account: RECIPIENT,
+        expectedBalance: recipientBalance + PAYMENT_AMOUNT,
         epsilon: 2,
       }),
     ]);
     assert.equal(await client.read(steth, "sharesOf", [vault.address]), vaultShares - shares);
-    assert.equal(await client.read(steth, "sharesOf", [recipient]), recipientShares + shares);
+    assert.equal(await client.read(steth, "sharesOf", [RECIPIENT]), recipientShares + shares);
+  },
+
+  testFinalState: async ({ client }) => {
+    const recipientBalance = await client.read(contracts.steth, "balanceOf", [RECIPIENT]);
+    // stETH balances round down by up to 2 wei
+    assert.isTrue(recipientBalance >= PAYMENT_AMOUNT - 2n, "Recipient holds less stETH than the vote transferred");
   },
 });

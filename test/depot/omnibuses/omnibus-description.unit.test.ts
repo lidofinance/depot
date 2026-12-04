@@ -49,9 +49,15 @@ describe("vote description", () => {
   });
 
   it("appends the description link on a separate line", () => {
-    const description = formatVoteDescription(["Single item"], "https://example.org/description");
+    const description = formatVoteDescription(
+      ["Single item"],
+      "lidovoteipfs://bafkreid2vwgnoc6f6dopbcwtcmx5mps2qt3ffgjd5wsnridxspv5b3xzfm",
+    );
 
-    assert.equal(description, "Omnibus vote: 1. Single item.\nhttps://example.org/description");
+    assert.equal(
+      description,
+      "Omnibus vote: 1. Single item.\nlidovoteipfs://bafkreid2vwgnoc6f6dopbcwtcmx5mps2qt3ffgjd5wsnridxspv5b3xzfm",
+    );
   });
 });
 

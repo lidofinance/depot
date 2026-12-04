@@ -1,7 +1,7 @@
 import { assert } from "chai";
 import hre from "hardhat";
 import { rejects } from "node:assert/strict";
-import { Address, parseAbi, parseEther } from "viem";
+import { keccak256, parseAbi, parseEther, toHex } from "viem";
 
 import { ACL_ABI } from "@/abi/ACL.abi";
 import { Kernel_ABI } from "@/abi/Kernel.abi";
@@ -14,40 +14,23 @@ const ACL = "0x9895F0F17cc1d1891b6f18ee0b483B6f221b37Bb";
 const KERNEL = "0xb8FFC3Cd6e7Cf5a098A1c92F48009765B24088Dc";
 const STRANGER = "0x0000000000000000000000000000000000000703";
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+const OLD_IMPLEMENTATION = "0x0000000000000000000000000000000000000701";
+const NEW_IMPLEMENTATION = "0x0000000000000000000000000000000000000702";
+const APP_ID = keccak256(toHex("depot.agent-dg-kernel-example"));
+const APP_BASES_NAMESPACE = keccak256(toHex("base"));
+const APP_MANAGER_ROLE = keccak256(toHex("APP_MANAGER_ROLE"));
+const ITEM_TITLE = "Submit a proposal to upgrade the fixture Kernel app";
 const contracts = { acl: contract(ACL_ABI, ACL, "ACL"), kernel: contract(Kernel_ABI, KERNEL, "Kernel") };
-const voteAbi = parseAbi([
-  "function OLD_IMPLEMENTATION() view returns (address)",
-  "function NEW_IMPLEMENTATION() view returns (address)",
-  "function APP_ID() view returns (bytes32)",
-  "function APP_MANAGER_ROLE() view returns (bytes32)",
-  "function ITEM_TITLE() view returns (string)",
-]);
 const appAbi = parseAbi(["function version() view returns (uint256)"]);
 
-async function readVote(client: DevRpcClient, omnibusAddress: Address) {
-  const vote = contract(voteAbi, omnibusAddress);
-  const [oldImplementation, newImplementation, appId, role, title, namespace] = await Promise.all([
-    client.read(vote, "OLD_IMPLEMENTATION", []),
-    client.read(vote, "NEW_IMPLEMENTATION", []),
-    client.read(vote, "APP_ID", []),
-    client.read(vote, "APP_MANAGER_ROLE", []),
-    client.read(vote, "ITEM_TITLE", []),
-    client.read(contracts.kernel, "APP_BASES_NAMESPACE", []),
-  ]);
-  return { oldImplementation, newImplementation, appId, role, title, namespace };
-}
-
-async function checkApp(client: DevRpcClient, vote: Awaited<ReturnType<typeof readVote>>, upgraded: boolean) {
-  const implementation = await client.read(contracts.kernel, "getApp", [vote.namespace, vote.appId]);
-  assert.equal(
-    implementation.toLowerCase(),
-    (upgraded ? vote.newImplementation : vote.oldImplementation).toLowerCase(),
-  );
+async function checkApp(client: DevRpcClient, upgraded: boolean) {
+  const implementation = await client.read(contracts.kernel, "getApp", [APP_BASES_NAMESPACE, APP_ID]);
+  assert.equal(implementation.toLowerCase(), (upgraded ? NEW_IMPLEMENTATION : OLD_IMPLEMENTATION).toLowerCase());
   assert.equal(await client.read(contract(appAbi, implementation), "version", []), upgraded ? 2n : 1n);
-  assert.isFalse(await client.read(contracts.acl, "hasPermission", [AGENT, KERNEL, vote.role]));
+  assert.isFalse(await client.read(contracts.acl, "hasPermission", [AGENT, KERNEL, APP_MANAGER_ROLE]));
   for (const caller of [AGENT, STRANGER] as const) {
     await rejects(
-      client.simulate(contracts.kernel, "setApp", [vote.namespace, vote.appId, vote.newImplementation], {
+      client.simulate(contracts.kernel, "setApp", [APP_BASES_NAMESPACE, APP_ID, NEW_IMPLEMENTATION], {
         from: caller,
       }),
       /KERNEL_AUTH_FAILED/,
@@ -61,13 +44,12 @@ export default Omnibus.create({
   voteId: undefined,
 
   testVote: async ({ client, deployment, passOmnibus }) => {
-    const vote = await readVote(client, deployment.omnibus.address);
-    assert.equal(await client.read(contracts.kernel, "getApp", [vote.namespace, vote.appId]), ZERO_ADDRESS);
+    assert.equal(await client.read(contracts.kernel, "getApp", [APP_BASES_NAMESPACE, APP_ID]), ZERO_ADDRESS);
     assert.equal(
-      (await client.read(contracts.acl, "getPermissionManager", [KERNEL, vote.role])).toLowerCase(),
+      (await client.read(contracts.acl, "getPermissionManager", [KERNEL, APP_MANAGER_ROLE])).toLowerCase(),
       AGENT.toLowerCase(),
     );
-    assert.isFalse(await client.read(contracts.acl, "hasPermission", [AGENT, KERNEL, vote.role]));
+    assert.isFalse(await client.read(contracts.acl, "hasPermission", [AGENT, KERNEL, APP_MANAGER_ROLE]));
 
     // Hardhat's scoped build emits artifacts only for its root source files.
     await hre.tasks.getTask("build").run({
@@ -79,8 +61,8 @@ export default Omnibus.create({
 
     // Fixture code lives at vote-local addresses; the deployed governance contracts remain intact.
     for (const [name, address] of [
-      ["MockKernelAppImplementationV1", vote.oldImplementation],
-      ["MockKernelAppImplementationV2", vote.newImplementation],
+      ["MockKernelAppImplementationV1", OLD_IMPLEMENTATION],
+      ["MockKernelAppImplementationV2", NEW_IMPLEMENTATION],
     ] as const) {
       const existing = await client.viemClient.getCode({ address });
       assert.isTrue(existing === undefined || existing === "0x", `Fixture address ${address} is occupied`);
@@ -90,38 +72,38 @@ export default Omnibus.create({
 
     await client.impersonate(AGENT, parseEther("1"));
     try {
-      await client.write(contracts.acl, "grantPermission", [AGENT, KERNEL, vote.role], { from: AGENT });
-      await client.write(contracts.kernel, "setApp", [vote.namespace, vote.appId, vote.oldImplementation], {
+      await client.write(contracts.acl, "grantPermission", [AGENT, KERNEL, APP_MANAGER_ROLE], { from: AGENT });
+      await client.write(contracts.kernel, "setApp", [APP_BASES_NAMESPACE, APP_ID, OLD_IMPLEMENTATION], {
         from: AGENT,
       });
-      await client.write(contracts.acl, "revokePermission", [AGENT, KERNEL, vote.role], { from: AGENT });
+      await client.write(contracts.acl, "revokePermission", [AGENT, KERNEL, APP_MANAGER_ROLE], { from: AGENT });
     } finally {
       await client.stopImpersonating(AGENT);
     }
 
-    await checkApp(client, vote, false);
+    await checkApp(client, false);
     const { voteEvents, voteId } = await passOmnibus();
-    voteEvents.item(vote.title);
+    voteEvents.item(ITEM_TITLE);
     assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
-    await checkApp(client, vote, false);
+    await checkApp(client, false);
   },
 
-  testProposal: async ({ client, deployment, passProposals }) => {
-    const vote = await readVote(client, deployment.omnibus.address);
-    await checkApp(client, vote, false);
+  testProposal: async ({ client, passProposals }) => {
+    await checkApp(client, false);
     const [proposal] = (await passProposals()).proposalEvents;
 
     proposal.call(
       0,
-      ev.accessControl.permissionGranted(contracts.acl, { entity: AGENT, app: KERNEL, role: vote.role }),
+      ev.accessControl.permissionGranted(contracts.acl, { entity: AGENT, app: KERNEL, role: APP_MANAGER_ROLE }),
     );
     proposal.call(1, [
-      ev.kernel.appImplementationUpdated(contracts.kernel, {
-        appId: vote.appId,
-        implementation: vote.newImplementation,
-      }),
-      ev.accessControl.permissionRevoked(contracts.acl, { entity: AGENT, app: KERNEL, role: vote.role }),
+      ev.kernel.appImplementationUpdated(contracts.kernel, { appId: APP_ID, implementation: NEW_IMPLEMENTATION }),
+      ev.accessControl.permissionRevoked(contracts.acl, { entity: AGENT, app: KERNEL, role: APP_MANAGER_ROLE }),
     ]);
-    await checkApp(client, vote, true);
+    await checkApp(client, true);
+  },
+
+  testFinalState: async ({ client }) => {
+    await checkApp(client, true);
   },
 });

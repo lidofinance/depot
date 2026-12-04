@@ -16,7 +16,7 @@ Every vote is a Solidity **vote contract**, deployed before the vote is created.
 A vote contract extends `OmnibusBase`:
 
 - `getOmnibusCalls()` is implemented by the vote and returns the ordered **vote items**: `(title, target, payload)` per top-level call. Titles never enter the script; they form the vote description.
-- `getEVMScript()` encodes the items into the script. It cannot be overridden.
+- `getEVMScript()` encodes the items into the script. It cannot be overridden. The script it returns is the source of truth: Depot reads it from the contract and never builds the vote script locally; TypeScript re-encodes `getOmnibusCalls()` only to cross-check it and fails on a mismatch.
 - `isValidVoteScript(voteId)` compares the hash of the on-chain vote's script with the hash of `getEVMScript()`.
 
 The smallest example, with imports and `using` directives omitted and comments added:
@@ -70,15 +70,15 @@ Domain libraries add typed helpers on top of the builders for the Agent, Dual Go
 
 #### Vote description
 
-The on-chain vote description is not written by hand. Depot builds it from the item titles, numbered by position, and appends a link to the public vote text:
+The on-chain vote description is not written by hand. Depot builds it from the item titles, numbered by position, and appends a reference to the public vote text in the `lidovoteipfs://<cid>` form that the governance portals parse:
 
 ```
 Omnibus vote: 1. Transfer 10,000 LDO to the Example multisig;
  2. Submit a Dual Governance proposal to raise the SDVT stake share limit.
-https://bafkrei...ipfs.dweb.link
+lidovoteipfs://bafkrei...
 ```
 
-Titles must be non-empty and unique and must not start with an item number such as `1.` or `2)`. The link carries the content hash of `<name>.ipfs.md`, which is uploaded to IPFS at launch, so neither the description nor the text can change afterwards.
+Titles must be non-empty and unique and must not start with an item number such as `1.` or `2)`. The reference carries the content hash of `<name>.ipfs.md`, which is uploaded to IPFS at launch, so neither the description nor the text can change afterwards.
 
 #### The omnibus folder
 
@@ -120,13 +120,13 @@ flowchart TD
 | Create               | `omnibus:create`                     | pilot                              | scaffold of the four files                          |
 | Author               | —                                    | pilot, optionally with an AI agent | description, vote contract, tests                   |
 | Test                 | `omnibus:test`, `omnibus:multi-test` | pilot, agent, CI                   | green fork run                                      |
-| Deploy               | `omnibus:deploy --broadcast`         | pilot                              | vote contract on chain, address recorded            |
+| Deploy               | `omnibus:deploy --broadcast`         | pilot                              | vote contract on chain, address recorded, verified  |
 | Audit                | —                                    | reviewer other than the author     | deployed contract confirmed against the description |
 | Launch               | `omnibus:launch --broadcast`         | pilot                              | Aragon vote created, `voteId` recorded              |
 | Voting and execution | —                                    | DAO                                | vote enacted, DG proposals executed                 |
 | Verify and archive   | `omnibus:test`, `omnibus:archive`    | pilot                              | on-chain result checked, omnibus archived           |
 
-Depot records progress in two wrapper fields: `deployment.omnibus` after deploy and `voteId` after launch. On-chain progress is never stored: every command reads it from the chain, so the repository cannot claim a state the chain contradicts.
+Depot records progress in two wrapper fields: `deployment.omnibus` after deploy and `voteId` after launch. On-chain progress is never stored: every command reads it from the chain, so the repository cannot claim a state the chain contradicts. The `// Voting outcome:` comment that `omnibus:archive` adds is a note for readers: no command reads it.
 
 #### Create and author
 
@@ -152,6 +152,7 @@ Test, trace, multi-test and launch start with the same **preparation**, which ob
 
 - **Refused** when a deployment is already recorded, or when the default deployment does not find exactly one `.sol` with a zero-argument constructor and a `pure` `getOmnibusCalls`. With `--broadcast` it is also refused when the address could not be written into the wrapper; this is checked before any transaction, so a deployment cannot succeed on chain and then fail to be recorded.
 - **Recorded** after a broadcast: Depot writes `deployment.omnibus` into the wrapper source. For a custom `deploy()` it prints the block for the pilot to paste.
+- **Verified** after recording: Depot submits the source of the default deployment to Etherscan. A failure prints a warning without failing the deploy; `omnibus:verify <name>` retries. Custom `deploy()` contracts are verified manually.
 
 #### Audit
 
@@ -171,7 +172,7 @@ Steps:
 2. Build the vote description from the titles and the locally computed content hash of `<name>.ipfs.md`.
 3. Print the items, the description, the public text and the script.
 4. Select the pilot's account and print its address, nonce, ETH and LDO balances.
-5. After confirmation, with `--broadcast`, upload the public text to IPFS.
+5. After confirmation, with `--broadcast`, upload the public text to the Lido IPFS cluster and, when configured, Pinata, abort if the cluster upload fails, wait for the cluster pin, then wait for a gateway the governance portal reads to serve the text. Without a cluster token only Pinata is used; with neither token, launch asks whether to continue without uploading.
 6. Send one transaction: `TokenManager.forward` wrapping `Voting.newVote(script, description, false, false)`, which any LDO holder can do. `voteId` is read from the `StartVote` event.
 7. With `--broadcast`, write `voteId` into the wrapper.
 8. Call `isValidVoteScript(voteId)` and fail if the created vote's script differs from the contract's.
@@ -189,6 +190,8 @@ After execution, `omnibus:test` on a recent block compares the on-chain script, 
 - `voteId` and `deployment.omnibus` are recorded;
 - `isValidVoteScript(voteId)` is true and the on-chain description equals the one built from `<name>.ipfs.md`;
 - the vote is finished: enacted with every DG proposal executed or cancelled, or closed without passing.
+
+Before moving the folder it prints `Voting outcome:` with an editable line prefilled from the on-chain result (for example `Voting passed, all proposals are enacted` or `Voting not passed`); Enter accepts it as is or edited, and without a terminal the prefilled text is taken. The line is written as the `// Voting outcome: ...` comment on the first line of `<name>.ts`, so the result of every archived vote is found with one search.
 
 A vote with pending DG proposals stays in `ongoing/`, where CI keeps testing it until its last effect is on chain.
 
@@ -303,6 +306,7 @@ Some effects of an upgrade cannot be written down as expected values: the result
 - Depot applies the `--after` votes and the vote itself, each with all its DG proposals. None of the vote's own checks run here.
 - Repositories run one at a time, each inside its own snapshot, so each starts from the same post-vote state. A failed suite fails the task.
 - Only `core` has a Hoodi suite; on Hoodi the others are skipped.
+- When a vote changes a value an upstream suite expects, the author updates that suite in the same vote cycle.
 
 ### CI
 
@@ -311,9 +315,10 @@ On every pull request:
 - **Checks.** Security scan, Prettier, `forge fmt --check`, ESLint, `tsc`.
 - **Tooling tests.** Depot unit and integration tests (in-process Hardhat, no RPC) and the Solidity library tests of the call builders (`forge test`, no fork).
 - **Vote test.** For each network, `omnibus:test` for every vote in `ongoing/<network>/` in name order, each on top of the earlier ones.
+- **Example test.** `omnibus:test` for `_example_tiny_omnibus`, acceptance included, on the Mainnet block pinned in `tests.yml`.
 - **Post-vote regression.** For each external repository, `omnibus:multi-test` for the network's candidate, with the fork pinned to the `finalized` block and the repository commit resolved once per job.
 
-The last two need RPC secrets and are skipped for pull requests from forks; the regression is also skipped for drafts. A network without ongoing votes has nothing to run.
+The last three need RPC secrets and are skipped for pull requests from forks; the regression is also skipped for drafts. A network without ongoing votes has nothing to run.
 
 ### Verification layers summary
 

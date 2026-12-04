@@ -23,6 +23,7 @@ npm run omnibus:build -- <name>     # compile the authored Solidity contract
 npm run omnibus:test -- <name>      # test the vote on a local fork at its on-chain stage (by voteId)
 npx hardhat omnibus:trace <name>    # inspect execution traces
 npx hardhat omnibus:deploy <name>   # local deployment rehearsal
+npx hardhat omnibus:verify <name>   # verify the recorded vote contract on Etherscan
 npx hardhat omnibus:launch <name>   # local launch rehearsal
 
 # Quality
@@ -44,10 +45,11 @@ src/
   common/               # utils, env, formatting, assert
   contracts/            # contract abstraction, ABI helpers
   contract-info-resolver/ # etherscan contract resolution
+  etherscan-verify/     # etherscan source verification of the vote contract
   docker/               # Docker container management for multi-repo tests
   hardhat-keystores/    # encrypted keystore management
   hardhat/              # HH3 task runner helpers
-  ipfs/                 # IPFS/Pinata upload
+  ipfs/                 # IPFS upload (Lido cluster, Pinata)
   network/              # RPC client (viem), DevRpcClient with test actions
   omnibuses/            # Solidity contract reader, runtime, state/event checks
   traces/               # transaction tracing (debug_traceTransaction)
@@ -75,4 +77,4 @@ npm run test:depot:integration # in-process Hardhat, no RPC required
 npm run test:sol               # Solidity library tests, no fork
 ```
 
-For a vote change, also get the manual address review from [Addresses and titles](docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles); no command replaces it.
+For a vote change, also get the manual address review from [Addresses and titles](docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles); no command replaces it. A vote is ready only after `omnibus:multi-test` has passed for it ([Cross-repository checks](docs/omnibuses/WRITING_OMNIBUS.md#cross-repository-checks)); state in the report whether it ran.

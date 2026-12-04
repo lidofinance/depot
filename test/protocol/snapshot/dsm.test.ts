@@ -68,7 +68,6 @@ describe("DepositSecurityModule upgrade snapshots", function () {
           to: dsm.address,
           data,
           chain: client.viemClient.chain,
-          gasPrice: 2_000_000_000n,
         });
         assert.equal(
           (await client.viemClient.waitForTransactionReceipt({ hash })).status,
@@ -111,7 +110,7 @@ describe("DepositSecurityModule upgrade snapshots", function () {
                   await impersonated.impersonate(client, member, { preserveBalance: true });
                   return send(data, member);
                 }
-                return sendAsOracleMember(client, impersonated, member, dsm.address, data, 2_000_000_000n);
+                return sendAsOracleMember(client, impersonated, member, dsm.address, data);
               },
             ],
             [

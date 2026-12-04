@@ -2,7 +2,7 @@ import * as chai from "chai";
 import chaiAsPromised from "chai-as-promised";
 import { createHardhatRuntimeEnvironment } from "hardhat/hre";
 import type { HardhatRuntimeEnvironment } from "hardhat/types/hre";
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sinon from "sinon";
 import { TransactionReceipt } from "viem";
@@ -81,6 +81,16 @@ describe("omnibus:archive", () => {
     client.read.withArgs(sinon.match.any, "isValidVoteScript").resolves(false as never);
     await assert.isRejected(archive(), "Vote 7 script does not match the omnibus contract");
     await access(ongoing);
+  });
+
+  it("records the voting outcome on the first line of the archived wrapper", async () => {
+    chain({ open: false, executed: true, canExecute: false }, ProposalStatus.Executed);
+    const askVotingOutcome = sinon.stub(omnibusTaskDeps, "askVotingOutcome").resolves("Edited outcome");
+    await archive();
+    const archivedWrapper = await readFile(path.join(root, "archive", "mainnet", "fixture", "fixture.ts"), "utf-8");
+    assert.isTrue(archivedWrapper.startsWith("// Voting outcome: Edited outcome\n"));
+    sinon.assert.calledOnceWithExactly(askVotingOutcome, "Voting outcome:", "Voting passed, all proposals are enacted");
+    await assert.isRejected(access(ongoing));
   });
 
   it("refuses an open vote", async () => {

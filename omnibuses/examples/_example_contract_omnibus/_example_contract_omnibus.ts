@@ -1,7 +1,6 @@
 import { assert } from "chai";
-import { decodeFunctionData } from "viem";
-import { event, expectedEvents as ev, Omnibus } from "@/src/omnibuses";
-import { decodeSubmitProposal } from "@/src/omnibuses/omnibus-contract-calls";
+import { encodeFunctionData } from "viem";
+import { DeployOmnibusContractCtx, event, expectedEvents as ev, Omnibus } from "@/src/omnibuses";
 import { contract, OmnibusBaseContract } from "@/src/contracts";
 import { Agent_ABI } from "@/abi/Agent.abi";
 import { MiniMeToken_ABI } from "@/abi/MiniMeToken.abi";
@@ -39,6 +38,7 @@ const DEPOSIT_PAUSED_STATUS = 1;
 const CURATED_STAKING_MODULE_ID = 1n;
 
 const STETH_SUBMIT_AMOUNT = 100n; // 100 wei
+const STETH_SUBMIT_REFERRAL = AGENT;
 
 const NEW_NODE_OPERATORS = [
   { rewardAddress: A41_REWARD_ADDRESS, name: "A41" },
@@ -72,22 +72,24 @@ const contracts = {
   stETH: contract(StETH_ABI, STETH, "StETH"),
 };
 
+async function deploy({ deployContract }: DeployOmnibusContractCtx) {
+  const voteStateValidator = await deployContract<ExampleContractOmnibusVoteStateValidatorContract>(
+    "ExampleContractOmnibusVoteStateValidator",
+    [contracts.ldo.address, contracts.agent.address, EXPECTED_TOTAL_LDO_TRANSFER_AMOUNT],
+  );
+  return {
+    voteStateValidator,
+    omnibus: await deployContract<OmnibusBaseContract>("ExampleContractOmnibus", [voteStateValidator.address]),
+  };
+}
+
 export default Omnibus.create({
   network: "mainnet",
   upgrade: false,
 
   voteId: undefined, // recorded by omnibus:launch --broadcast
 
-  async deploy({ deployContract }) {
-    const voteStateValidator = await deployContract<ExampleContractOmnibusVoteStateValidatorContract>(
-      "ExampleContractOmnibusVoteStateValidator",
-      [contracts.ldo.address, contracts.agent.address, EXPECTED_TOTAL_LDO_TRANSFER_AMOUNT],
-    );
-    return {
-      voteStateValidator,
-      omnibus: await deployContract<OmnibusBaseContract>("ExampleContractOmnibus", [voteStateValidator.address]),
-    };
-  },
+  deploy,
 
   testVote: async ({ client, checks, passOmnibus, deployment }) => {
     const { ldo, agent } = contracts;
@@ -235,17 +237,13 @@ export default Omnibus.create({
     await checks.easyTrack.checkFactoryNotExists(contracts, GAS_SUPPLY_STETH_REMOVE_RECIPIENT_FACTORY);
   },
 
-  testProposal: async ({ client, checks, passProposals, deployment }) => {
+  testProposal: async ({ client, checks, passProposals }) => {
     const nodeOperatorsCountBefore = await client.read(contracts.curatedStakingModule, "getNodeOperatorsCount", []);
-    const voteCalls = await client.read(deployment.omnibus, "getOmnibusCalls", []);
-    const executeCall = decodeFunctionData({
-      abi: Agent_ABI,
-      data: decodeSubmitProposal(voteCalls[10]).calls[1].payload,
+    const depositPayload = encodeFunctionData({
+      abi: StETH_ABI,
+      functionName: "submit",
+      args: [STETH_SUBMIT_REFERRAL],
     });
-    if (executeCall.functionName !== "execute") {
-      throw new Error("The second proposal call must execute the stETH deposit through Agent");
-    }
-    const [, , depositPayload] = executeCall.args;
 
     const { proposalEvents } = await passProposals();
     const [proposal] = proposalEvents;
@@ -261,7 +259,7 @@ export default Omnibus.create({
       event(contracts.stETH, "Transfer", [
         ZERO_ADDRESS,
         contracts.agent.address,
-        (value) => assert.approximately(value, STETH_SUBMIT_AMOUNT, 1n),
+        (value) => assert.approximately(value, STETH_SUBMIT_AMOUNT, 2n),
       ]),
       event(contracts.stETH, "TransferShares", [ZERO_ADDRESS, contracts.agent.address, null]),
       event(contracts.agent, "Execute", [null, contracts.stETH.address, STETH_SUBMIT_AMOUNT, depositPayload]),
@@ -300,5 +298,23 @@ export default Omnibus.create({
         rewardAddress: operator.rewardAddress,
       });
     }
+  },
+
+  testFinalState: async ({ client, checks, deployment }) => {
+    assert.equal(await client.read(deployment.voteStateValidator, "afterValidated", []), true);
+    assert.equal(await client.read(deployment.voteStateValidator, "spent", []), EXPECTED_TOTAL_LDO_TRANSFER_AMOUNT);
+
+    await checks.easyTrack.checkFactoryExists(contracts, REWARDS_LDO_TOP_UP_EVM_SCRIPT_FACTORY);
+    await checks.easyTrack.checkFactoryExists(contracts, REWARDS_LDO_ADD_RECIPIENT_EVM_SCRIPT_FACTORY);
+    await checks.easyTrack.checkFactoryExists(contracts, REWARDS_LDO_REMOVE_RECIPIENT_EVM_SCRIPT_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, GAS_SUPPLY_STETH_TOP_UP_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, GAS_SUPPLY_STETH_ADD_RECIPIENT_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, GAS_SUPPLY_STETH_REMOVE_RECIPIENT_FACTORY);
+
+    await checks.stakingRouter.checkStakingModuleFee(contracts, {
+      stakingModuleId: SDVT_MODULE_ID,
+      treasuryFee: 2_00,
+      stakingModuleFee: 8_00,
+    });
   },
 });

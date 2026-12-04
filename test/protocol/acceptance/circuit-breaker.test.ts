@@ -15,6 +15,8 @@ const circuitBreakerAbi = parseAbi([
   "function getPausables() view returns (address[])",
   "function getPauser(address pausable) view returns (address)",
   "function getPausableCount(address pauser) view returns (uint256)",
+  "function isPauserLive(address pauser) view returns (bool)",
+  "function heartbeatExpiry(address pauser) view returns (uint256)",
 ]);
 const accessControlAbi = parseAbi([
   "function PAUSE_ROLE() view returns (bytes32)",
@@ -46,7 +48,7 @@ const configurations = {
       ["0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
       ["0x2F91e3A8C5d6593bf4F8403fCfeCcd62dF59f6F6", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
       ["0x8EeFCdbD984c30E472BcbF545783D051CB5114e5", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
-      ["0xC392F457960f1B13Ebaf1aa6C065479dD507E1E3", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
+      ["0x8c9C8c8C91D6de09D256264B33E7C54794feb033", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
       ["0xe181A377A2d2BDE9A83f1474BC3DB7A412de091E", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
       ["0x792Cd25e4aE3578375031FB55e048E163A804F7B", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
       ["0x3696dDd942A9e156F5D4728505D1b9a32dCef900", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
@@ -74,7 +76,7 @@ const configurations = {
       ["0x4C9fFC325392090F789255b9948Ab1659b797964", "0x83BCE68B4e8b7071b2a664a26e6D3Bc17eEe3102"],
       ["0xa5F55f3402beA2B14AE15Dae1b6811457D43581d", "0x83BCE68B4e8b7071b2a664a26e6D3Bc17eEe3102"],
       ["0xC9991Bb865d025364BCbBd99f36e85889Fb68e69", "0x83BCE68B4e8b7071b2a664a26e6D3Bc17eEe3102"],
-      ["0x10DBEb3367876826d00D21718D1d893e0fbD2956", "0x83BCE68B4e8b7071b2a664a26e6D3Bc17eEe3102"],
+      // TopUpGateway 0x10DBEb3367876826d00D21718D1d893e0fbD2956 is not registered in Circuit Breaker on Hoodi, unlike mainnet
       ["0x79CEf36D84743222f37765204Bec41E92a93E59d", "0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53"],
       ["0xA54b90BA34C5f326BC1485054080994e38FB4C60", "0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53"],
       ["0xe7314f561B2e72f9543F1004e741bab6Fc51028B", "0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53"],
@@ -85,7 +87,7 @@ const configurations = {
       ["0x87EB69Ae51317405FD285efD2326a4a11f6173b9", "0x84DffcfB232594975C608DE92544Ff239a24c9E9"],
       ["0x7f7356D29aCd915F1934220956c3305808ceB235", "0x84DffcfB232594975C608DE92544Ff239a24c9E9"],
       ["0x5D2F27000C80f6f7A03015Fd49dB7FEba3fBfa83", "0x84DffcfB232594975C608DE92544Ff239a24c9E9"],
-      ["0x209190Ebc2Be80367a15d05e626784Eb94d6A880", "0x84DffcfB232594975C608DE92544Ff239a24c9E9"],
+      ["0xd82f10880590dc6C67D1e84098357DBbc88058EA", "0x84DffcfB232594975C608DE92544Ff239a24c9E9"],
       ["0xfDbde2B3554B69C84e0f8d7daB68D390Ff0f4394", "0x84DffcfB232594975C608DE92544Ff239a24c9E9"],
       ["0xbb7dd81FAC80f3Effa10eA8b973c15AE65a4CAf9", "0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53"],
       ["0x04A0294bF3306532309D7DD776D4A7eF502313e0", "0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53"],
@@ -205,6 +207,17 @@ describe("Circuit Breaker acceptance", function () {
           expected.resealManager.toLowerCase(),
           "resume role holder",
         );
+      });
+    }
+  });
+
+  describe("pauser liveness", function () {
+    for (const pauser of pausers) {
+      it(`keeps ${pauser} live with an unexpired heartbeat`, async function () {
+        assert.isTrue(await client.read(circuitBreaker, "isPauserLive", [pauser]), "pauser is live");
+        const expiry = await client.read(circuitBreaker, "heartbeatExpiry", [pauser]);
+        const block = await client.viemClient.getBlock({ blockTag: "latest" });
+        assert.isTrue(expiry > block.timestamp, `heartbeat expiry=${expiry}, block.timestamp=${block.timestamp}`);
       });
     }
   });

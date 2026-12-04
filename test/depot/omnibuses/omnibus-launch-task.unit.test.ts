@@ -79,6 +79,7 @@ describe("omnibus:launch dry run", () => {
   let root: string;
   const originalEnv = process.env;
   const originalFetch = globalThis.fetch;
+  let consoleLog: sinon.SinonStub;
 
   before(async () => {
     hre = await createHardhatRuntimeEnvironment({ tasks: omnibusTaskBuilders.map((builder) => builder.build()) });
@@ -96,7 +97,7 @@ describe("omnibus:launch dry run", () => {
     await writeFile(path.join(directory, "fixture.md"), "Launch fixture description");
     await writeFile(path.join(directory, "fixture.ipfs.md"), "Launch fixture description");
     process.env = { ...originalEnv, ETH_MAINNET_RPC_URL: "http://localhost:18545", ETH_LOCAL_RPC_PORT: "18546" };
-    sinon.stub(console, "log");
+    consoleLog = sinon.stub(console, "log");
     sinon.stub(omnibusTaskDeps, "getOmnibusesDir").returns(root);
     sinon.stub(Omnibus.prototype, "hasDeployMethod").returns(true);
     sinon.stub(Omnibus.prototype, "getDeployment").returns({
@@ -141,6 +142,11 @@ describe("omnibus:launch dry run", () => {
     const sent = requests.filter((request) => request.method === "eth_sendTransaction");
     assert.lengthOf(sent, 1);
     assert.equal(sent[0].params?.[0]?.from?.toLowerCase(), pilot.address.toLowerCase());
+    const sentData = sent[0].params?.[0]?.data ?? assert.fail("The launch transaction has no data");
+    assert.isTrue(
+      consoleLog.getCalls().some((call) => String(call.args[0]).includes(sentData)),
+      "The calldata of the launch transaction is printed",
+    );
   });
 
   it("records voteId after a stubbed broadcast and checks the vote script", async () => {

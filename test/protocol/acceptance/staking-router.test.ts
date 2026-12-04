@@ -78,7 +78,7 @@ const configurations = {
         name: "Community Staking 0x02",
         stakingModuleFee: 200,
         treasuryFee: 800,
-        stakeShareLimit: 1,
+        stakeShareLimit: 50,
         status: 0,
         priorityExitShareThreshold: 240,
         maxDepositsPerBlock: 30n,
@@ -305,6 +305,21 @@ describe("StakingRouter acceptance", function () {
     assert.isTrue(curated.lastDepositAt >= 1679672628n, "Curated last deposit timestamp");
     assert.isTrue(curated.lastDepositBlock >= 8705383n, "Curated last deposit block");
     assert.isTrue(curated.exitedValidatorsCount >= 145n, "Curated exited validators");
+    const curatedV2 = await client.read(stakingRouter, "getStakingModule", [expected.curatedV2ModuleId]);
+    assert.isTrue(curatedV2.exitedValidatorsCount >= 125n, "Curated v2 exited validators");
+  });
+
+  it("has the expected mainnet CSM 0x02 counters, deposit metadata and withdrawal credentials type", async function () {
+    if (client.getNetworkName() !== "mainnet") {
+      this.skip();
+    }
+    assert.isTrue((await client.read(stakingRouter, "getStakingModuleNonce", [5n])) >= 0n, "CSM 0x02 nonce");
+    const csm0x02 = await client.read(stakingRouter, "getStakingModule", [5n]);
+    assert.isTrue(csm0x02.lastDepositAt > 0n, "CSM 0x02 last deposit timestamp");
+    assert.isTrue(csm0x02.lastDepositBlock > 0n, "CSM 0x02 last deposit block");
+    assert.equal(csm0x02.exitedValidatorsCount, 0n, "CSM 0x02 exited validators");
+    const { withdrawalCredentialsType } = await client.read(stakingRouter, "getStakingModuleStateConfig", [5n]);
+    assert.equal(withdrawalCredentialsType, 0x02, "CSM 0x02 withdrawal credentials type");
   });
 
   it("has nonnegative nonces and positive deposit metadata for the migrated modules", async function () {

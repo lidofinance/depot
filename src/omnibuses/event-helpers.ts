@@ -11,7 +11,7 @@ import type { GovernanceContracts } from "./governance-contracts";
 import type { OmnibusCallEvent } from "./omnibus";
 
 interface CustomEventArgCheck<$ArgType> {
-  (arg: $ArgType): void;
+  (arg: $ArgType): void | boolean;
 }
 
 type PartialArray<T extends readonly unknown[]> = T extends readonly [infer A, ...infer Tail]
@@ -129,7 +129,10 @@ export function assertEventWithLog(actualLog: Log, expectedEvent: OmnibusCallEve
 
     const eventArg = expectedEvent.args[k];
     if (eventArg instanceof Function) {
-      eventArg(argValue);
+      const isCustomCheckPassed = eventArg(argValue);
+      if (isCustomCheckPassed === false) {
+        throw new Error(`${formatAbiItem(expectedEvent.abi)} custom check failed for "${input.name}": ${argValue}`);
+      }
     } else {
       const isDeepEqual = bytes.isValid(argValue)
         ? bytes.isEqual(argValue, expectedEvent.args[k] as string)
@@ -155,7 +158,8 @@ export function formatOmnibusCallEvent(event: OmnibusCallEvent, isSkipped: boole
   for (let i = 0; i < event.args.length; ++i) {
     const arg = event.args[i];
 
-    const status = isSkipped || arg === null ? chalk.yellow("skipped") : chalk.green("checked");
+    const checkedStatus = arg instanceof Function ? chalk.green("custom") : chalk.green("checked");
+    const status = isSkipped || arg === null ? chalk.yellow("skipped") : checkedStatus;
 
     argsStatuses.push(`${chalk.gray(event.abi.inputs[i].name)}: ${status}`);
   }

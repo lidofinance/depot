@@ -8,7 +8,13 @@ import { HardhatRuntimeEnvironment } from "hardhat/types/hre";
 import { Abi, Address, formatEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
-import { castYeaVotes, passAragonVote, setupLdoHolder, startAragonVote } from "@/src/aragon-votes-tools";
+import {
+  castYeaVotes,
+  encodeStartVoteTransaction,
+  passAragonVote,
+  setupLdoHolder,
+  startAragonVote,
+} from "@/src/aragon-votes-tools";
 import { CREATOR_ETH_BALANCE } from "@/src/aragon-votes-tools/constants";
 import bytes from "@/src/common/bytes";
 import { logBlue } from "@/src/common/color";
@@ -24,8 +30,9 @@ import {
   runImageInBackground,
   stopContainer,
 } from "@/src/docker";
+import { readVerificationInput, verifyOnEtherscan } from "@/src/etherscan-verify/etherscan-verify";
 import { getKeystores } from "@/src/hardhat-keystores";
-import { calculateCid, getUrlByCidV1 } from "@/src/ipfs/utils";
+import { calculateCid, getLidoVoteCidLink } from "@/src/ipfs/utils";
 import {
   createDevRpcClient,
   createRpcClient,
@@ -45,6 +52,8 @@ import {
   renderCustomOmnibusDeployment,
   renderDefaultOmnibusDeployment,
   renderVoteId,
+  renderVotingOutcome,
+  VOTING_OUTCOME_LABEL,
 } from "@/src/omnibuses/omnibus-deployment";
 import { readVoteExecution, readVoteMetadata, readVoteState } from "@/src/omnibuses/vote-state";
 import { createTaskRegistry, lazy } from "./define-task";
@@ -58,9 +67,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FORK_BLOCK_DESCRIPTION = "Fork block number; defaults to the latest block";
 const AFTER_DESCRIPTION = "Comma-separated votes applied first, in order";
 const IPFS_DESCRIPTION_PLACEHOLDER = "<!-- REPLACE:";
+const VOTING_OUTCOMES = {
+  enacted: "Voting passed, all proposals are enacted",
+  enactedWithoutProposals: "Voting passed and enacted",
+  cancelled: "Voting passed, proposal is cancelled",
+  notPassed: "Voting not passed",
+};
 
 export const omnibusTaskDeps = {
   getOmnibusesDir: () => path.resolve(__dirname, "..", "omnibuses"),
+  askVotingOutcome: prompt.editable,
   assertNodeOnRealChain,
   createRpcClient,
   runSnapshots,
@@ -185,6 +201,7 @@ defineTask("omnibus:archive", "Move launched omnibus to archive folder")
       }
       await omnibus.loadAndValidateOmnibusContractCalls(client);
       await assertVoteDescription(client, omnibus, voteId, vote.snapshotBlock);
+      let defaultOutcome: string;
       if (vote.executed) {
         const { proposals } = await readVoteExecution(client, voteId, vote.snapshotBlock);
         const unfinished = proposals.filter(
@@ -202,14 +219,22 @@ defineTask("omnibus:archive", "Move launched omnibus to archive folder")
                 `the vote finished without result`,
             ),
           );
+          defaultOutcome = VOTING_OUTCOMES.cancelled;
         } else {
           console.log(`Vote ${voteId} and its DG proposals [${proposals.map((proposal) => proposal.id)}] are executed`);
+          defaultOutcome = proposals.length > 0 ? VOTING_OUTCOMES.enacted : VOTING_OUTCOMES.enactedWithoutProposals;
         }
       } else if (vote.open || vote.canExecute) {
         throw new KnownError(`Vote ${voteId} is not finished: open=${vote.open}, executable=${vote.canExecute}`);
       } else {
         console.log(`Vote ${voteId} is closed without execution`);
+        defaultOutcome = VOTING_OUTCOMES.notPassed;
       }
+
+      const outcome = await omnibusTaskDeps.askVotingOutcome(VOTING_OUTCOME_LABEL, defaultOutcome);
+      const omnibusScriptPath = path.join(omnibusPath, `${name}.ts`);
+      const source = await fs.readFile(omnibusScriptPath, "utf-8");
+      await fs.writeFile(omnibusScriptPath, renderVotingOutcome(source, outcome), "utf-8");
 
       await fs.cp(omnibusPath, archivePath, { errorOnExist: true, force: false, recursive: true });
       await fs.rm(omnibusPath, { recursive: true });
@@ -274,6 +299,7 @@ defineTask("omnibus:deploy", "Deploy the contracts of an omnibus")
 
         const deployMessage = `Deploy omnibus contract(s) on chain ${await client.viemClient.getChainId()}?`;
         if (broadcast) {
+          printMultiTestCheck(name);
           await prompt.confirmByTypingOrAbort(deployMessage, omnibus.network);
         } else {
           await prompt.confirmOrAbort(deployMessage);
@@ -294,6 +320,12 @@ defineTask("omnibus:deploy", "Deploy the contracts of an omnibus")
         const omnibusScriptPath = await getOmnibusScriptPath(name);
         await recordDefaultOmnibusDeployment(omnibusScriptPath, deployedOmnibusContract.address);
         console.log(`Saved deployment.omnibus to ${path.relative(process.cwd(), omnibusScriptPath)}`);
+        try {
+          await verifyOmnibusContract(hre, omnibus.network, deployedOmnibusContract.address, defaultContractName);
+        } catch (error: unknown) {
+          console.log(chalk.yellow(`⚠ The contract is not verified on Etherscan: ${errorMessage(error)}`));
+          console.log(chalk.yellow(`  Retry with: npx hardhat omnibus:verify ${name}`));
+        }
       } else if (broadcast) {
         console.log(
           "Before recording this custom deployment, move the existing deploy callback to a named async function deploy.",
@@ -304,7 +336,27 @@ defineTask("omnibus:deploy", "Deploy the contracts of an omnibus")
         );
         console.log(renderCustomOmnibusDeployment(deployedContracts));
         console.log("Inside Omnibus.create({...}), use `deploy,` and `deployment: DEPLOYED_CONTRACTS,`.");
+        console.log("Verify the deployed contracts on Etherscan manually.");
       }
+    }),
+  );
+
+defineTask("omnibus:verify", "Verify the source of the deployed omnibus contract on Etherscan")
+  .addPositionalArgument({ name: "name", description: "Name of the omnibus to verify" })
+  .setAction(
+    lazy(async (taskArgs: { name: string }, hre: HardhatRuntimeEnvironment) => {
+      const { name } = taskArgs;
+      const omnibus = await loadOmnibus(name);
+      const deployment = omnibus.getDeployment();
+      if (!deployment || !("omnibus" in deployment)) {
+        throw new KnownError(`Omnibus "${name}" "deployment.omnibus" is not set`);
+      }
+      if (omnibus.hasDeployMethod()) {
+        throw new KnownError(`Omnibus "${name}" deploys its contracts itself: verify them on Etherscan manually`);
+      }
+      const contractName = await findDefaultOmnibusContractName(name);
+      await buildOmnibusContracts(hre, name, true);
+      await verifyOmnibusContract(hre, omnibus.network, omnibus.getOmnibusContract().address, contractName);
     }),
   );
 
@@ -351,6 +403,13 @@ defineTask("omnibus:test", "Runs tests for the given omnibus at local node")
           }
         } finally {
           await client.revert(snapshotId);
+        }
+        if (omnibus.voteId === undefined) {
+          console.log(
+            chalk.yellowBright(
+              `⚠ Cross-repository regression is not run here. Before deploy and launch: ${multiTestCommand(name)}`,
+            ),
+          );
         }
       },
     ),
@@ -533,8 +592,7 @@ defineTask("omnibus:launch", "Launch the omnibus with given name")
       await prepareOmnibus(hre, client, omnibus);
 
       // the CID is computed locally, the upload waits for the broadcast confirmation
-      const descriptionUrl = getUrlByCidV1(await calculateCid(ipfsDescription));
-      const voteDescription = omnibus.formatDescription(descriptionUrl);
+      const voteDescription = omnibus.formatDescription(getLidoVoteCidLink(await calculateCid(ipfsDescription)));
       const evmScript = omnibus.getEvmScript();
 
       console.log();
@@ -581,8 +639,15 @@ defineTask("omnibus:launch", "Launch the omnibus with given name")
         console.log(`    - LDO balance: ${formatEther(ldoBalance)}`);
         console.log();
 
+        const launchTransaction = encodeStartVoteTransaction(omnibus.network, evmScript, voteDescription);
+        console.log(chalk.bold.underline("Launch transaction:\n"));
+        console.log(`to:   ${launchTransaction.to}`);
+        console.log(`data: ${chalk.greenBright(launchTransaction.data)}`);
+        console.log();
+
         const launchMessage = `Proceed? The vote will be started via ${tokenManager.address} on chain ${chainId}`;
         if (broadcast) {
+          printMultiTestCheck(name);
           await prompt.confirmByTypingOrAbort(launchMessage, omnibus.network);
           await omnibusTaskDeps.uploadDescription(name, ipfsDescription);
         } else {
@@ -628,6 +693,16 @@ defineTask("omnibus:pass-aragon-vote", "Adopt Aragon Vote with the given id; ref
       console.log(`Aragon vote with id ${parsedVoteId} was executed at block ${receipt.blockNumber}`);
     }),
   );
+
+function multiTestCommand(name: string) {
+  return `npm run omnibus:multi-test -- ${name}`;
+}
+
+function printMultiTestCheck(name: string) {
+  console.log(
+    chalk.yellowBright(`⚠ Make sure the cross-repository regression has passed: ${multiTestCommand(name)}\n`),
+  );
+}
 
 function printBroadcastWarning(broadcast: boolean, network: NetworkName) {
   const warning = broadcast
@@ -675,6 +750,9 @@ async function readOmnibusIpfsDescriptionFile(name: string): Promise<string> {
   if (description.trim() === "") {
     throw new KnownError(`${relativePath} is empty: it must hold the public vote text uploaded to IPFS`);
   }
+  if (description.startsWith("\uFEFF")) {
+    throw new KnownError(`${relativePath} starts with a byte order mark: save it as UTF-8 without BOM`);
+  }
   if (description.includes(IPFS_DESCRIPTION_PLACEHOLDER)) {
     throw new KnownError(
       `${relativePath} still contains the template placeholder "${IPFS_DESCRIPTION_PLACEHOLDER} ... -->"`,
@@ -692,7 +770,7 @@ async function assertVoteDescription(client: RpcClient, omnibus: Omnibus, voteId
     console.log(chalk.gray(`${relativePath} not found: the on-chain description of vote ${voteId} is not checked`));
     return;
   }
-  const expectedDescription = omnibus.formatDescription(getUrlByCidV1(await calculateCid(ipfsDescription)));
+  const expectedDescription = omnibus.formatDescription(getLidoVoteCidLink(await calculateCid(ipfsDescription)));
   const onChainDescription = await readVoteMetadata(client, voteId, snapshotBlock);
   if (onChainDescription !== expectedDescription) {
     throw new KnownError(
@@ -1217,4 +1295,21 @@ async function buildOmnibusContracts(hre: HardhatRuntimeEnvironment, omnibusName
     noTests: true,
     files: omnibusSolidityFiles,
   });
+}
+
+async function verifyOmnibusContract(
+  hre: HardhatRuntimeEnvironment,
+  network: NetworkName,
+  address: Address,
+  contractName: string,
+) {
+  const etherscanToken = env.ETHERSCAN_TOKEN();
+  if (!etherscanToken) {
+    throw new KnownError("ETHERSCAN_TOKEN is not set");
+  }
+  const input = await readVerificationInput(hre.artifacts, contractName);
+  console.log(`Verifying ${input.contractName} at ${address} on Etherscan...`);
+  await verifyOnEtherscan(etherscanToken, network, address, input);
+  const explorerHost = network === "hoodi" ? "hoodi.etherscan.io" : "etherscan.io";
+  console.log(fmt.success(`Verified on Etherscan: https://${explorerHost}/address/${address}#code`));
 }

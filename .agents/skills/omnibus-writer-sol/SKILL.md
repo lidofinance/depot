@@ -36,7 +36,7 @@ Author per-vote fork tests in TypeScript. Solidity `.t.sol` files test reusable 
 
 ## Assert the effects
 
-- Capture before-state, call `passOmnibus()`, and check the effects of every vote item. Read public expected constants from `deployment.omnibus` through a typed ABI, as in the tiny example. Keep assertions independently tied to the description: reading a changed target's value back is not an expected value.
+- Capture before-state, call `passOmnibus()`, and check the effects of every vote item. Copy expected values from `<name>.md` into named literals in the wrapper, as in the tiny example; read only item titles and `isValidVoteScript` from `deployment.omnibus`. Keep assertions independently tied to the description: reading a changed target's value back is not an expected value.
 - Register each item's domain events with `voteEvents.item(title, events)`. A DG submission with no additional domain events still needs `voteEvents.item(title)`. The helper supplies the Voting/DG envelopes.
 - In `testProposal`, call `passProposals()` and register every returned proposal's calls by zero-based index. If executing subsets in stages, all submitted IDs must be covered before the callback returns; the returned arrays follow the requested ID order. An empty list does not complete pending proposals.
 - Preserve event groups inside Agent forwards; the catalogue shows flat versus nested arrays. The runtime checks structural/tail events and rejects leftover logs. Optional or repeated expectations must reflect the target's actual behavior, not hide an unexplained receipt.
@@ -50,6 +50,8 @@ The runtime snapshots before `testVote` and restores after both callbacks, inclu
 Run the guide's Solidity formatting, build, TypeScript and fork checks within the user's authorized scope. `Omnibus.test()` picks its checks by the on-chain state of `voteId` (guide section 4); write `testFinalState` so an executed vote is still checked. Inspect an executed vote through `omnibus:trace`.
 
 Report the network/block, commands, results, saved payload hash, source/deployment assumptions, and before-state that the description did not pin down. Distinguish build/type checks, local models, fork execution and external-repository acceptance; a skipped test is not a passed test.
+
+`omnibus:multi-test` is the author's step ([Cross-repository checks](../../../docs/omnibuses/WRITING_OMNIBUS.md#cross-repository-checks)): it is long and needs Docker, so run it only when asked. End every report with its status on its own line: `multi-test: not run — npm run omnibus:multi-test -- <name>`, or the repositories and results of the run you were asked for.
 
 You wrote the contract, so you cannot reconcile it yourself: before handing over, ask for the payload reconciliation from guide section 7 by a reviewer or a separate agent, and include its item → call table in the report. Do not certify the vote's addresses yourself either: ask for the reviewer check from [Addresses and titles](../../../docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles).
 

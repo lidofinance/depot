@@ -41,7 +41,6 @@ const ethWhale = "0x00000000219ab540356cBB839Cbe05303d7705Fa";
 const someContract = "0xcA11bde05977b3631167028862bE2a173976CA11";
 const stranger = "0x98eC059dC3aDFbdd63429454aeB0C990fbA4a124";
 const oneEth = parseEther("1");
-const gasPrice = 2_000_000_000n;
 
 interface Frame {
   name: string;
@@ -353,7 +352,6 @@ describe("Lido upgrade snapshot", function () {
       to: lido.address,
       data: encodeFunctionData({ abi: Lido_ABI, functionName, args }),
       value,
-      gasPrice,
       chain: client.viemClient.chain,
     });
     const receipt = await client.viemClient.waitForTransactionReceipt({ hash });
@@ -372,7 +370,6 @@ describe("Lido upgrade snapshot", function () {
           functionName: "grantPermission",
           args: [expected.agent, lido.address, role],
           account: expected.agent,
-          gasPrice,
           chain: client.viemClient.chain,
         });
         const receipt = await client.viemClient.waitForTransactionReceipt({ hash });
@@ -458,7 +455,6 @@ describe("Lido upgrade snapshot", function () {
               account: ethWhale,
               to: lido.address,
               value: halfAmount,
-              gasPrice,
               chain: client.viemClient.chain,
             });
             assert.equal((await client.viemClient.waitForTransactionReceipt({ hash })).status, "success", "receive");

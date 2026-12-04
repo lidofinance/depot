@@ -44,6 +44,8 @@ const migratorAbi = parseAbi([
   ...accessControl,
   "function getStakingRouter() view returns (address)",
   "function getConsolidationBus() view returns (address)",
+  "function sourceModuleId() view returns (uint256)",
+  "function targetModuleId() view returns (uint256)",
   "function initialize(address admin)",
   "function allowPair(uint256 sourceOperatorId, uint256 targetOperatorId, address submitter)",
   "function disallowPair(uint256 sourceOperatorId, uint256 targetOperatorId)",
@@ -56,6 +58,7 @@ const configurations = {
     busImplementation: "0xFfDe8Acab9D7037f29198Ad03ad6d05bac8B0a2E",
     migrator: "0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7",
     migratorImplementation: "0x6Fb4c152F092373dD71f0C07C83c1E77406599aB",
+    publishers: ["0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7", "0xc8a7F4917cA03FDCD24a5E11A48Ab448318976e7"],
     agent: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     locator: "0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb",
     stakingRouter: "0xFdDf38947aFB03C621C71b06C9C70bce73f12999",
@@ -71,6 +74,7 @@ const configurations = {
     busImplementation: "0x2908c4B32548D8799fDc601C1a75E7d5C2FbC556",
     migrator: "0x747d357F5b6410B80Eb63406FaC5E2A91131B4f8",
     migratorImplementation: "0x8BF11ead77fFe142AB27BE486Bc5aB22D9baF520",
+    publishers: ["0x747d357F5b6410B80Eb63406FaC5E2A91131B4f8", "0xc8a7F4917cA03FDCD24a5E11A48Ab448318976e7"],
     agent: "0x0534aA41907c9631fae990960bCC72d75fA7cfeD",
     locator: "0xe2EF9536DAAAEBFf5b1c130957AB3E80056b06D8",
     stakingRouter: "0xCc820558B39ee15C7C45B59390B503b83fb499A8",
@@ -80,6 +84,11 @@ const configurations = {
     easyTrackExecutor: "0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E",
     batchSize: 200n,
   },
+} as const;
+const mainnetCuratedV2Migrator = {
+  proxy: "0xc8a7F4917cA03FDCD24a5E11A48Ab448318976e7",
+  implementation: "0x5D2DDD6817180c2135b4652503bD555c2d3Bb392",
+  curatedV2ModuleId: 4n,
 } as const;
 
 const firstValidator = "0x0000000000000000000000000000000000000000000000000096000000000028";
@@ -213,7 +222,7 @@ describe("Consolidation acceptance", function () {
     it("has exactly the expected role holders", async function () {
       for (const [name, members] of [
         ["DEFAULT_ADMIN_ROLE", [expected.agent]],
-        ["PUBLISH_ROLE", [expected.migrator]],
+        ["PUBLISH_ROLE", expected.publishers],
         ["REMOVE_ROLE", [expected.committee]],
         ["MANAGE_ROLE", []],
       ] as const) {
@@ -307,6 +316,98 @@ describe("Consolidation acceptance", function () {
       );
       await rejects(
         client.simulate(migrator, "disallowPair", [1n, 1n], { from: stranger }),
+        unauthorized("DISALLOW_PAIR_ROLE"),
+      );
+    });
+  });
+
+  describe("Curated v2 internal migrator", function () {
+    const curatedV2Migrator = contract(migratorAbi, mainnetCuratedV2Migrator.proxy);
+    const implementation = contract(migratorAbi, mainnetCuratedV2Migrator.implementation);
+
+    before(function () {
+      if (client.getNetworkName() !== "mainnet") {
+        this.skip();
+      }
+    });
+
+    it("has the expected proxy implementation and admin and is not ossified", async function () {
+      const proxy = contract(OssifiableProxy_ABI, curatedV2Migrator.address);
+      assert.equal(
+        (await client.read(proxy, "proxy__getImplementation")).toLowerCase(),
+        implementation.address.toLowerCase(),
+        "implementation",
+      );
+      assert.equal((await client.read(proxy, "proxy__getAdmin")).toLowerCase(), expected.agent.toLowerCase(), "admin");
+      assert.isFalse(await client.read(proxy, "proxy__getIsOssified"), "ossified");
+    });
+
+    it("has the expected router, bus and Curated v2 source and target module IDs", async function () {
+      assert.equal(
+        (await client.read(curatedV2Migrator, "getStakingRouter")).toLowerCase(),
+        expected.stakingRouter.toLowerCase(),
+        "staking router",
+      );
+      assert.equal(
+        (await client.read(curatedV2Migrator, "getConsolidationBus")).toLowerCase(),
+        expected.bus.toLowerCase(),
+        "bus",
+      );
+      for (const target of [curatedV2Migrator, implementation]) {
+        assert.equal(
+          await client.read(target, "sourceModuleId"),
+          mainnetCuratedV2Migrator.curatedV2ModuleId,
+          `source module ${target.address}`,
+        );
+        assert.equal(
+          await client.read(target, "targetModuleId"),
+          mainnetCuratedV2Migrator.curatedV2ModuleId,
+          `target module ${target.address}`,
+        );
+      }
+    });
+
+    it("cannot initialize the proxy or petrified implementation again", async function () {
+      const data = encodeErrorResult({ abi: migratorAbi, errorName: "InvalidInitialization" });
+      for (const target of [curatedV2Migrator, implementation]) {
+        await rejects(
+          client.simulate(target, "initialize", [expected.agent], { from: governance.voting.address }),
+          (error: unknown) => isRevertedWith(error, data),
+          `initialize ${target.address}`,
+        );
+      }
+    });
+
+    it("has exactly the expected role holders", async function () {
+      for (const [name, members] of [
+        ["DEFAULT_ADMIN_ROLE", [expected.agent]],
+        ["ALLOW_PAIR_ROLE", [expected.committee]],
+        ["DISALLOW_PAIR_ROLE", [expected.committee]],
+      ] as const) {
+        const role = name === "DEFAULT_ADMIN_ROLE" ? zeroHash : keccak256(toHex(name));
+        assert.equal(
+          await client.read(curatedV2Migrator, "getRoleMemberCount", [role]),
+          BigInt(members.length),
+          `${name} count`,
+        );
+        const actual = await Promise.all(
+          members.map((_, index) => client.read(curatedV2Migrator, "getRoleMember", [role, BigInt(index)])),
+        );
+        assert.sameMembers(
+          actual.map((address) => address.toLowerCase()),
+          members.map((address) => address.toLowerCase()),
+          name,
+        );
+      }
+    });
+
+    it("rejects unauthorized pair approvals and removals", async function () {
+      await rejects(
+        client.simulate(curatedV2Migrator, "allowPair", [1n, 1n, stranger], { from: stranger }),
+        unauthorized("ALLOW_PAIR_ROLE"),
+      );
+      await rejects(
+        client.simulate(curatedV2Migrator, "disallowPair", [1n, 1n], { from: stranger }),
         unauthorized("DISALLOW_PAIR_ROLE"),
       );
     });

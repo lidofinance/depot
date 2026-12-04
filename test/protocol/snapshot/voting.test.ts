@@ -43,7 +43,6 @@ describe("Voting upgrade snapshots", function () {
         to,
         data,
         chain: client.viemClient.chain,
-        gasPrice: 2_000_000_000n,
       });
       assert.equal(
         (await client.viemClient.waitForTransactionReceipt({ hash })).status,
