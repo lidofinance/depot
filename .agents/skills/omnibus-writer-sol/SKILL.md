@@ -51,6 +51,8 @@ Run the guide's Solidity formatting, build, TypeScript and fork checks within th
 
 Report the network/block, commands, results, saved payload hash, source/deployment assumptions, and before-state that the description did not pin down. Distinguish build/type checks, local models, fork execution and external-repository acceptance; a skipped test is not a passed test.
 
+`omnibus:multi-test` is the author's step ([Cross-repository checks](../../../docs/omnibuses/WRITING_OMNIBUS.md#cross-repository-checks)): it is long and needs Docker, so run it only when asked. End every report with its status on its own line: `multi-test: not run — npm run omnibus:multi-test -- <name>`, or the repositories and results of the run you were asked for.
+
 You wrote the contract, so you cannot reconcile it yourself: before handing over, ask for the payload reconciliation from guide section 7 by a reviewer or a separate agent, and include its item → call table in the report. Do not certify the vote's addresses yourself either: ask for the reviewer check from [Addresses and titles](../../../docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles).
 
 When authoring from a description, derive the payload from that description and verified contract interfaces. Fetching the target's ABI differs from copying another implementation of the vote. Perform an independent comparison to an existing vote's script when that verification is requested; do not use it to fill unspecified payload inputs silently.

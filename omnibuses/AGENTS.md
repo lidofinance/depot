@@ -8,4 +8,4 @@ For creating or modifying an omnibus or its fork tests, follow [omnibus-writer-s
 - Keep every vote address as a literal local named constant; a reviewer confirms each against an official source ([Addresses and titles](../docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles)). Copy unique titles without item numbering and preserve exact fenced DG metadata.
 - Match the execution route to the target's permissions. Register domain events for every vote/proposal call, preserving nested Agent groups, and verify state effects.
 - Use the runtime's outer snapshot; changes may persist between its test callbacks. `omnibus:test` checks an executed vote by its on-chain state and `testFinalState`; historical inspection uses `omnibus:trace`.
-- Run the guide's validation path before launch. `voteId` is recorded by a broadcast launch, never by hand from a rehearsal.
+- Run the guide's validation path before launch; `omnibus:multi-test` is part of it and is run by the author, so report its status as the skill's "Verify and report" says. `voteId` is recorded by a broadcast launch, never by hand from a rehearsal.

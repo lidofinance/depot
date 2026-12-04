@@ -68,6 +68,8 @@ Start with [the writing guide](docs/omnibuses/WRITING_OMNIBUS.md) and [examples 
    | `Omnibus_<name>.sol` | Vote contract: the calls of every item from `<name>.md`.                                                 |
    | `<name>.ts`          | Test wrapper: network, `voteId` after the launch, state and event checks.                                |
 
+   The tooling adds the rest: `omnibus:test` and `omnibus:launch` write `<name>.evm-script.hex`; in `<name>.ts`, `omnibus:deploy --broadcast` records `deployment` (a custom `deploy` prints it to paste), `omnibus:launch --broadcast` records `voteId` and `omnibus:archive` records the `Voting outcome` comment. The [executed example](omnibuses/examples/_example_executed_omnibus) shows the result.
+
 2. Fill `<name>.md` and `<name>.ipfs.md`.
 3. Implement `Omnibus_<name>.sol` and `<name>.ts`, by hand or with the agent prompt below.
 4. Build with `npm run omnibus:build -- <name>` and [test](#test-an-omnibus) before deployment or launch. No command checks the addresses: a reviewer other than the author confirms each one against an official source ([Addresses and titles](docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles)).
@@ -91,6 +93,7 @@ npx hardhat omnibus:trace <name>     # call trace of the vote execution
 - `<name>`: the omnibus name given to `omnibus:create`.
 - Fork block: a new fork starts at the latest block; a node already running on port 8545 is reused with its current state. `--fork-block <block>` pins the block for `omnibus:test` and `omnibus:multi-test` (`omnibus:trace` does not accept it); needed only to replay an already executed vote.
 - `--repo core|scripts|dual-governance|staking-modules|stonks` limits multi-test to one repository.
+- `omnibus:multi-test` is required before deployment and launch, and `omnibus:test` does not run it: the author starts it once the vote items are final ([Cross-repository checks](docs/omnibuses/WRITING_OMNIBUS.md#cross-repository-checks)).
 
 Details: [writing guide](docs/omnibuses/WRITING_OMNIBUS.md); Depot's own tests: [CONTRIBUTING.md](CONTRIBUTING.md).
 

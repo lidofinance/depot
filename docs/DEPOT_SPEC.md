@@ -16,7 +16,7 @@ Every vote is a Solidity **vote contract**, deployed before the vote is created.
 A vote contract extends `OmnibusBase`:
 
 - `getOmnibusCalls()` is implemented by the vote and returns the ordered **vote items**: `(title, target, payload)` per top-level call. Titles never enter the script; they form the vote description.
-- `getEVMScript()` encodes the items into the script. It cannot be overridden.
+- `getEVMScript()` encodes the items into the script. It cannot be overridden. The script it returns is the source of truth: Depot reads it from the contract and never builds the launch script locally; TypeScript re-encodes `getOmnibusCalls()` only to cross-check it and fails on a mismatch.
 - `isValidVoteScript(voteId)` compares the hash of the on-chain vote's script with the hash of `getEVMScript()`.
 
 The smallest example, with imports and `using` directives omitted and comments added:
@@ -189,6 +189,8 @@ After execution, `omnibus:test` on a recent block compares the on-chain script, 
 - `voteId` and `deployment.omnibus` are recorded;
 - `isValidVoteScript(voteId)` is true and the on-chain description equals the one built from `<name>.ipfs.md`;
 - the vote is finished: enacted with every DG proposal executed or cancelled, or closed without passing.
+
+Before moving the folder it prints `Voting outcome:` with an editable line prefilled from the on-chain result (for example `Voting passed, all proposals are enacted` or `Voting not passed`); Enter accepts it as is or edited, and without a terminal the prefilled text is taken. The line is written as the `// Voting outcome: ...` comment on the first line of `<name>.ts`, so the result of every archived vote is found with one search.
 
 A vote with pending DG proposals stays in `ongoing/`, where CI keeps testing it until its last effect is on chain.
 

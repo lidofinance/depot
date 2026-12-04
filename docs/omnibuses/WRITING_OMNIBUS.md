@@ -131,6 +131,8 @@ The [upgrade snapshot example](../../omnibuses/examples/_example_upgrade_snapsho
 
 ### Cross-repository checks
 
+`omnibus:multi-test` is required for every vote before public deployment and launch; `omnibus:test` does not cover it. The author runs it, by hand or by asking an agent, once the vote items are final: it is long and needs Docker, so an agent does not run it on its own. The vote is ready when the regression jobs (`repo_*_regression.yml`) are green on a non-draft PR and their logs show the suites ran for this vote: the jobs are skipped on a draft PR and on a PR from a fork, and stay green when no candidate is found.
+
 ```bash
 npm run omnibus:multi-test -- <name> --repo staking-modules --fork-block <block>
 npm run omnibus:multi-test -- <name> --repo stonks --fork-block <block>
@@ -168,6 +170,6 @@ npx hardhat omnibus:launch <name> --broadcast
 
 Successful default broadcast deployment records `deployment.omnibus` in the wrapper; record custom deployment handles explicitly. Launch reads the deployed contract and displays its items and payload. Broadcast launch records `voteId` in the wrapper; every launch then checks `isValidVoteScript(voteId)` of the contract. Local rehearsals record nothing.
 
-After execution, `omnibus:test <name>` checks the executed vote (see section 4). For a recorded `voteId`, `omnibus:test` and `omnibus:archive` also require the on-chain vote description to equal the one built from `<name>.ipfs.md`; without that file (older votes) the check is skipped with a note. `omnibus:archive <name>` reads the network: it moves the vote when the Aragon vote and all its DG proposals are executed, or when the vote finished without result (rejected, or a DG proposal cancelled, with a warning), and refuses otherwise with the unfinished items. `omnibus:pass-aragon-vote <network> <voteId>` passes a not executed vote on the fork, voting only in its main phase, and refuses an executed one.
+After execution, `omnibus:test <name>` checks the executed vote (see section 4). For a recorded `voteId`, `omnibus:test` and `omnibus:archive` also require the on-chain vote description to equal the one built from `<name>.ipfs.md`; without that file (older votes) the check is skipped with a note. `omnibus:archive <name>` reads the network: it moves the vote when the Aragon vote and all its DG proposals are executed, or when the vote finished without result (rejected, or a DG proposal cancelled, with a warning), and refuses otherwise with the unfinished items. Before the move it asks for the `Voting outcome:` on an editable line prefilled from the network and writes it as the `// Voting outcome: ...` comment on the first line of `<name>.ts`. `omnibus:pass-aragon-vote <network> <voteId>` passes a not executed vote on the fork, voting only in its main phase, and refuses an executed one.
 
 If the payload changes after the audit, fork runs fail on the source comparison (section 5): remove `deployment` from the wrapper, redeploy, let the new address show in the PR diff and have that address re-audited. Launch uses only the recorded address.

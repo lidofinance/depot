@@ -75,4 +75,4 @@ npm run test:depot:integration # in-process Hardhat, no RPC required
 npm run test:sol               # Solidity library tests, no fork
 ```
 
-For a vote change, also get the manual address review from [Addresses and titles](docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles); no command replaces it.
+For a vote change, also get the manual address review from [Addresses and titles](docs/omnibuses/WRITING_OMNIBUS.md#addresses-and-titles); no command replaces it. A vote is ready only after `omnibus:multi-test` has passed for it ([Cross-repository checks](docs/omnibuses/WRITING_OMNIBUS.md#cross-repository-checks)); state in the report whether it ran.
