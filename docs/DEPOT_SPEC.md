@@ -120,7 +120,7 @@ flowchart TD
 | Create               | `omnibus:create`                     | pilot                              | scaffold of the four files                          |
 | Author               | —                                    | pilot, optionally with an AI agent | description, vote contract, tests                   |
 | Test                 | `omnibus:test`, `omnibus:multi-test` | pilot, agent, CI                   | green fork run                                      |
-| Deploy               | `omnibus:deploy --broadcast`         | pilot                              | vote contract on chain, address recorded            |
+| Deploy               | `omnibus:deploy --broadcast`         | pilot                              | vote contract on chain, address recorded, verified  |
 | Audit                | —                                    | reviewer other than the author     | deployed contract confirmed against the description |
 | Launch               | `omnibus:launch --broadcast`         | pilot                              | Aragon vote created, `voteId` recorded              |
 | Voting and execution | —                                    | DAO                                | vote enacted, DG proposals executed                 |
@@ -152,6 +152,7 @@ Test, trace, multi-test and launch start with the same **preparation**, which ob
 
 - **Refused** when a deployment is already recorded, or when the default deployment does not find exactly one `.sol` with a zero-argument constructor and a `pure` `getOmnibusCalls`. With `--broadcast` it is also refused when the address could not be written into the wrapper; this is checked before any transaction, so a deployment cannot succeed on chain and then fail to be recorded.
 - **Recorded** after a broadcast: Depot writes `deployment.omnibus` into the wrapper source. For a custom `deploy()` it prints the block for the pilot to paste.
+- **Verified** after recording: Depot submits the source of the default deployment to Etherscan. A failure prints a warning without failing the deploy; `omnibus:verify <name>` retries. Custom `deploy()` contracts are verified manually.
 
 #### Audit
 

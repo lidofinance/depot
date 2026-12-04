@@ -23,6 +23,7 @@ npm run omnibus:build -- <name>     # compile the authored Solidity contract
 npm run omnibus:test -- <name>      # test the vote on a local fork at its on-chain stage (by voteId)
 npx hardhat omnibus:trace <name>    # inspect execution traces
 npx hardhat omnibus:deploy <name>   # local deployment rehearsal
+npx hardhat omnibus:verify <name>   # verify the recorded vote contract on Etherscan
 npx hardhat omnibus:launch <name>   # local launch rehearsal
 
 # Quality
@@ -44,6 +45,7 @@ src/
   common/               # utils, env, formatting, assert
   contracts/            # contract abstraction, ABI helpers
   contract-info-resolver/ # etherscan contract resolution
+  etherscan-verify/     # etherscan source verification of the vote contract
   docker/               # Docker container management for multi-repo tests
   hardhat-keystores/    # encrypted keystore management
   hardhat/              # HH3 task runner helpers

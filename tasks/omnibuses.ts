@@ -30,6 +30,7 @@ import {
   runImageInBackground,
   stopContainer,
 } from "@/src/docker";
+import { readVerificationInput, verifyOnEtherscan } from "@/src/etherscan-verify/etherscan-verify";
 import { getKeystores } from "@/src/hardhat-keystores";
 import { calculateCid, getLidoVoteCidLink } from "@/src/ipfs/utils";
 import {
@@ -319,6 +320,12 @@ defineTask("omnibus:deploy", "Deploy the contracts of an omnibus")
         const omnibusScriptPath = await getOmnibusScriptPath(name);
         await recordDefaultOmnibusDeployment(omnibusScriptPath, deployedOmnibusContract.address);
         console.log(`Saved deployment.omnibus to ${path.relative(process.cwd(), omnibusScriptPath)}`);
+        try {
+          await verifyOmnibusContract(hre, omnibus.network, deployedOmnibusContract.address, defaultContractName);
+        } catch (error: unknown) {
+          console.log(chalk.yellow(`⚠ The contract is not verified on Etherscan: ${errorMessage(error)}`));
+          console.log(chalk.yellow(`  Retry with: npx hardhat omnibus:verify ${name}`));
+        }
       } else if (broadcast) {
         console.log(
           "Before recording this custom deployment, move the existing deploy callback to a named async function deploy.",
@@ -329,7 +336,27 @@ defineTask("omnibus:deploy", "Deploy the contracts of an omnibus")
         );
         console.log(renderCustomOmnibusDeployment(deployedContracts));
         console.log("Inside Omnibus.create({...}), use `deploy,` and `deployment: DEPLOYED_CONTRACTS,`.");
+        console.log("Verify the deployed contracts on Etherscan manually.");
       }
+    }),
+  );
+
+defineTask("omnibus:verify", "Verify the source of the deployed omnibus contract on Etherscan")
+  .addPositionalArgument({ name: "name", description: "Name of the omnibus to verify" })
+  .setAction(
+    lazy(async (taskArgs: { name: string }, hre: HardhatRuntimeEnvironment) => {
+      const { name } = taskArgs;
+      const omnibus = await loadOmnibus(name);
+      const deployment = omnibus.getDeployment();
+      if (!deployment || !("omnibus" in deployment)) {
+        throw new KnownError(`Omnibus "${name}" "deployment.omnibus" is not set`);
+      }
+      if (omnibus.hasDeployMethod()) {
+        throw new KnownError(`Omnibus "${name}" deploys its contracts itself: verify them on Etherscan manually`);
+      }
+      const contractName = await findDefaultOmnibusContractName(name);
+      await buildOmnibusContracts(hre, name, true);
+      await verifyOmnibusContract(hre, omnibus.network, omnibus.getOmnibusContract().address, contractName);
     }),
   );
 
@@ -1268,4 +1295,21 @@ async function buildOmnibusContracts(hre: HardhatRuntimeEnvironment, omnibusName
     noTests: true,
     files: omnibusSolidityFiles,
   });
+}
+
+async function verifyOmnibusContract(
+  hre: HardhatRuntimeEnvironment,
+  network: NetworkName,
+  address: Address,
+  contractName: string,
+) {
+  const etherscanToken = env.ETHERSCAN_TOKEN();
+  if (!etherscanToken) {
+    throw new KnownError("ETHERSCAN_TOKEN is not set");
+  }
+  const input = await readVerificationInput(hre.artifacts, contractName);
+  console.log(`Verifying ${input.contractName} at ${address} on Etherscan...`);
+  await verifyOnEtherscan(etherscanToken, network, address, input);
+  const explorerHost = network === "hoodi" ? "hoodi.etherscan.io" : "etherscan.io";
+  console.log(fmt.success(`Verified on Etherscan: https://${explorerHost}/address/${address}#code`));
 }
