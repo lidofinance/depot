@@ -215,8 +215,9 @@ export class RpcClient {
     return this.viemClient.getBalance({ address });
   }
 
+  // viem caches the block number for 4s, which outlives evm_revert on a dev node
   getBlockNumber() {
-    return this.viemClient.getBlockNumber();
+    return this.viemClient.getBlockNumber({ cacheTime: 0 });
   }
 
   #node: NodeInfo | null = null;
