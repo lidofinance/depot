@@ -306,6 +306,7 @@ Some effects of an upgrade cannot be written down as expected values: the result
 - Depot applies the `--after` votes and the vote itself, each with all its DG proposals. None of the vote's own checks run here.
 - Repositories run one at a time, each inside its own snapshot, so each starts from the same post-vote state. A failed suite fails the task.
 - Only `core` has a Hoodi suite; on Hoodi the others are skipped.
+- When a vote changes a value an upstream suite expects, the author updates that suite in the same vote cycle.
 
 ### CI
 

@@ -133,6 +133,8 @@ The [upgrade snapshot example](../../omnibuses/examples/_example_upgrade_snapsho
 
 `omnibus:multi-test` is required for every vote before public deployment and launch; `omnibus:test` does not cover it. The author runs it, by hand or by asking an agent, once the vote items are final: it is long and needs Docker, so an agent does not run it on its own. The vote is ready when the regression jobs (`repo_*_regression.yml`) are green on a non-draft PR and their logs show the suites ran for this vote: the jobs are skipped on a draft PR and on a PR from a fork, and stay green when no candidate is found.
 
+When a vote intentionally changes a value an external suite expects, the author updates that suite in its repository in the same vote cycle. `scripts` and `core` are not pinned to a commit, so the run picks the update up.
+
 ```bash
 npm run omnibus:multi-test -- <name> --repo staking-modules --fork-block <block>
 npm run omnibus:multi-test -- <name> --repo stonks --fork-block <block>
