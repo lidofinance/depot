@@ -31,6 +31,7 @@ function getStdout(name: string) {
 }
 
 const PROGRESS_POLL_MS = 2_000;
+const PROGRESS_SILENCE_MS = 60_000;
 
 function completeLines(logFilePath: string) {
   // drop the trailing partial line
@@ -89,11 +90,18 @@ function progressOf(lines: string[]): string {
 /** Prints the log progress when it changes; the returned callback stops it */
 function followProgress(name: string, logFilePath: string) {
   let lastProgress = "";
+  let lastPrintedAt = Date.now();
   const tick = () => {
     const progress = progressOf(completeLines(logFilePath));
     if (progress && progress !== lastProgress) {
       lastProgress = progress;
+      lastPrintedAt = Date.now();
       console.log(`[${name}] ${progress}`);
+      return;
+    }
+    if (Date.now() - lastPrintedAt >= PROGRESS_SILENCE_MS) {
+      lastPrintedAt = Date.now();
+      console.log(chalk.gray(`[${name}] still running, ${lastProgress || "no test results yet"}`));
     }
   };
   const timer = setInterval(tick, PROGRESS_POLL_MS);

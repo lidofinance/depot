@@ -90,7 +90,7 @@ For constructor arguments or auxiliary contracts, implement `deploy({ deployCont
 ```bash
 npm run fmt:sol
 npm run omnibus:build -- <name>
-npm run omnibus:test -- <name> --fork-block <block>
+npm run omnibus:test -- <name>
 npm run types
 npm run lint
 ```
@@ -136,8 +136,8 @@ The [upgrade snapshot example](../../omnibuses/examples/_example_upgrade_snapsho
 When a vote intentionally changes a value an external suite expects, the author updates that suite in its repository in the same vote cycle. `scripts` and `core` are not pinned to a commit, so the run picks the update up.
 
 ```bash
-npm run omnibus:multi-test -- <name> --repo staking-modules --fork-block <block>
-npm run omnibus:multi-test -- <name> --repo stonks --fork-block <block>
+npm run omnibus:multi-test -- <name> --repo staking-modules
+npm run omnibus:multi-test -- <name> --repo stonks
 ```
 
 Targets are `core`, `scripts`, `dual-governance`, `staking-modules` and `stonks`; omitting `--repo` selects all. The optional positional name applies the omnibus and its proposals before the suites; omitting it runs on a bare mainnet fork. The network comes from the vote. Only `core` has a Hoodi suite, as in the upstream CI; on Hoodi the other repositories are skipped with a log line, and the run fails with a `KnownError` before node startup when no selected repository has a suite for the network. Repository suites run serially with a snapshot around each suite, preserving the prepared baseline. Outer cleanup restores the pre-run state and stops a node started by this run; a reused node remains running.

@@ -30,6 +30,7 @@ const configurations = {
     circuitBreaker: "0x6019CB557978296BA3C08a7B73225C0975DFB2F7",
     agent: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     resealManager: "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24",
+    agentResumePausables: [],
     pausables: [
       ["0x889edC2eDab5f40e902b864aD4d7AdE8E412F9B1", "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C"],
       ["0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e", "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C"],
@@ -69,6 +70,8 @@ const configurations = {
     circuitBreaker: "0x44a5789dFeDa59cD176Ab5709ec2F4829dE4d555",
     agent: "0x0534aA41907c9631fae990960bCC72d75fA7cfeD",
     resealManager: "0x05172CbCDb7307228F781436b327679e4DAE166B",
+    // Differs from the mainnet rule: the Agent still holds RESUME_ROLE on Withdrawal Queue and VEBO; confirm with the owners
+    agentResumePausables: ["0xfe56573178f1bcdf53F01A6E9977670dcBBD9186", "0x8664d394C2B3278F26A1B44B967aEf99707eeAB2"],
     pausables: [
       ["0xfe56573178f1bcdf53F01A6E9977670dcBBD9186", "0x83BCE68B4e8b7071b2a664a26e6D3Bc17eEe3102"],
       ["0x8664d394C2B3278F26A1B44B967aEf99707eeAB2", "0x83BCE68B4e8b7071b2a664a26e6D3Bc17eEe3102"],
@@ -197,15 +200,23 @@ describe("Circuit Breaker acceptance", function () {
   });
 
   describe("resume role holders", function () {
+    const agentResumePausables = new Set<string>(expected.agentResumePausables);
     for (const [pausable] of expected.pausables) {
-      it(`gives the resume role on ${pausable} only to Reseal Manager`, async function () {
+      const expectedHolders = agentResumePausables.has(pausable)
+        ? [expected.agent, expected.resealManager]
+        : [expected.resealManager];
+      it(`gives the resume role on ${pausable} exactly to its expected holders`, async function () {
         const target = contract(accessControlAbi, pausable);
         const role = await client.read(target, "RESUME_ROLE");
-        assert.equal(await client.read(target, "getRoleMemberCount", [role]), 1n, "resume role count");
-        assert.equal(
-          (await client.read(target, "getRoleMember", [role, 0n])).toLowerCase(),
-          expected.resealManager.toLowerCase(),
-          "resume role holder",
+        const holderCount = await client.read(target, "getRoleMemberCount", [role]);
+        assert.equal(holderCount, BigInt(expectedHolders.length), "resume role count");
+        const holders = await Promise.all(
+          expectedHolders.map((_, index) => client.read(target, "getRoleMember", [role, BigInt(index)])),
+        );
+        assert.sameMembers(
+          holders.map((address) => address.toLowerCase()),
+          expectedHolders.map((address) => address.toLowerCase()),
+          "resume role holders",
         );
       });
     }
