@@ -77,11 +77,12 @@ function rerunError(failure: string, hash: Hash, cause: unknown): KnownError {
   );
 }
 
-export class RpcClient {
-  #networkName: NetworkName;
+/** `TNetwork` names the chain the client talks to; Ethereum networks by default, an L2 when forked for a check. */
+export class RpcClient<TNetwork extends string = NetworkName> {
+  #networkName: TNetwork;
   viemClient: PublicWalletClient;
 
-  constructor(networkName: NetworkName, client: PublicWalletClient) {
+  constructor(networkName: TNetwork, client: PublicWalletClient) {
     this.viemClient = client;
     this.#networkName = networkName;
   }
@@ -167,7 +168,7 @@ export class RpcClient {
     return receipt.contractAddress;
   }
 
-  getNetworkName() {
+  getNetworkName(): TNetwork {
     return this.#networkName;
   }
 

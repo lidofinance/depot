@@ -37,6 +37,7 @@ import {
   createDevRpcClient,
   createRpcClient,
   DevRpcClient,
+  isDevRpcClient,
   getChainIdByNetworkName,
   getLocalRpcUrl,
   getRpcUrl,
@@ -623,7 +624,7 @@ defineTask("omnibus:launch", "Launch the omnibus with given name")
         ]);
         let ldoBalance = ldoBalanceInitial;
 
-        if (client instanceof DevRpcClient && ldoBalance === 0n) {
+        if (isDevRpcClient(client) && ldoBalance === 0n) {
           const spinner = createTimedSpinner("Preparing pilot for the test launch...");
           await setupLdoHolder(client, pilot.address);
           ldoBalance = await client.read(ldo, "balanceOf", [pilot.address]);
@@ -867,7 +868,7 @@ async function withSender<T>(
     const account = privateKeyToAccount(await keystores.unlock());
     return action({ address: account.address, from: account });
   }
-  if (!(client instanceof DevRpcClient)) {
+  if (!isDevRpcClient(client)) {
     throw new Error(`A dry run without "--broadcast" must run on a dev RPC node`);
   }
   const { address } = await keystores.select();
@@ -1109,7 +1110,7 @@ export async function prepareOmnibus(
     for (const [name, contract] of Object.entries(deployment)) {
       console.log(`  - "${name}" - ${contract.label}[${contract.address}]`);
     }
-  } else if (client instanceof DevRpcClient) {
+  } else if (isDevRpcClient(client)) {
     if (omnibus.voteId !== undefined) {
       throw new KnownError(
         `Vote ${omnibus.voteId} is launched: record its contract as "deployment.omnibus" instead of a local deploy`,
@@ -1203,10 +1204,9 @@ async function assertLocalSourceMatchesDeployment(
   assertPureOmnibusCalls(abi, defaultContractName);
   const recordedContract = omnibus.getOmnibusContract();
   const recordedCalls = { calls: omnibus.getContractVoteCalls(), evmScript: omnibus.getEvmScript() };
-  const localCalls =
-    client instanceof DevRpcClient
-      ? await client.withSnapshot(() => deployAndReadOmnibusCalls(client, artifact))
-      : await readOmnibusCallsOnBlankNode(hre, omnibus.network, artifact);
+  const localCalls = isDevRpcClient(client)
+    ? await client.withSnapshot(() => deployAndReadOmnibusCalls(client, artifact))
+    : await readOmnibusCallsOnBlankNode(hre, omnibus.network, artifact);
   const createSourceMismatchError = (difference: string) =>
     new KnownError(
       `Local contract source differs from deployment.omnibus ${recordedContract.address}: ${difference}. ` +

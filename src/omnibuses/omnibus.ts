@@ -31,6 +31,7 @@ import {
   OmnibusConfig,
   OmnibusFormatParams,
   PassVoteResult,
+  ReportNotChecked,
   UpgradeSnapshotHooks,
   VoteCall,
   VoteStage,
@@ -47,6 +48,7 @@ export type {
   OmnibusFormatParams,
   PassProposalResult,
   PassVoteResult,
+  ReportNotChecked,
   TestFinalStateFn,
   TestFnCommonCtx,
   TestProposalFn,
@@ -443,6 +445,13 @@ export class Omnibus<
     const checked = (name: string) => summary.push(`${chalk.greenBright("✔")} ${name}`);
     const notApplicable = (name: string, reason: string) =>
       summary.push(`${chalk.yellow("-")} ${name}: not applicable, ${reason}`);
+    // a check a hook could not run is listed after the stages, and the run is not called fully passed
+    const notCheckedReports: string[] = [];
+    const notChecked: ReportNotChecked = (check, remedy) => {
+      const report = `${check}. ${remedy}`;
+      notCheckedReports.push(report);
+      console.log(fmt.padded(chalk.yellow(`⚠ NOT CHECKED: ${report}`), 2));
+    };
 
     console.log(chalk.bold(`⏳Testing the Omnibus ${this.name} on the "${this.network}" network`));
     await this.#logStage(client, stage);
@@ -466,6 +475,8 @@ export class Omnibus<
             passOmnibus: async () => this.#passOmnibus(client, handleOmnibusPassed, vote),
             checks: checksBound as BoundChecks,
             deployment,
+            stage,
+            notChecked,
           });
           console.log(
             fmt.padded(`${chalk.greenBright("✔")} Aragon Vote test successfully passed. Executed vote id ${voteId}`, 2),
@@ -498,6 +509,8 @@ export class Omnibus<
             checks: checksBound as BoundChecks,
             submittedProposalIds,
             deployment,
+            stage,
+            notChecked,
           });
         });
 
@@ -527,7 +540,13 @@ export class Omnibus<
 
       if (this.#config.testFinalState) {
         console.log(fmt.padded("Testing the final state...", 2));
-        await this.#config.testFinalState({ client, checks: checksBound as BoundChecks, deployment });
+        await this.#config.testFinalState({
+          client,
+          checks: checksBound as BoundChecks,
+          deployment,
+          stage,
+          notChecked,
+        });
         checked("testFinalState");
       } else {
         console.log(chalk.yellowBright.bold(`⚠ Omnibus doesn't define "testFinalState": no final-state checks`));
@@ -541,9 +560,20 @@ export class Omnibus<
         notApplicable("acceptance", "skipped");
       }
 
+      notCheckedReports.forEach((report) => summary.push(`${chalk.yellow("⚠")} NOT CHECKED: ${report}`));
+
       console.log(fmt.padded(`Checks for the "${stage}" stage:`));
       summary.forEach((line) => console.log(fmt.padded(line, 2)));
-      console.log(fmt.success(`All tests for omnibus "${this.name}" have passed successfully`));
+      if (notCheckedReports.length > 0) {
+        console.log(
+          chalk.yellow(
+            `⚠ The tests that ran for omnibus "${this.name}" have passed, ` +
+              `but ${notCheckedReports.length} of its checks did NOT run (NOT CHECKED above)`,
+          ),
+        );
+      } else {
+        console.log(fmt.success(`All tests for omnibus "${this.name}" have passed successfully`));
+      }
       return stage;
     } finally {
       await client.revert(snapshot);

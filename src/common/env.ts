@@ -9,6 +9,10 @@ export const ETH_LOCAL_RPC_BIND_IP = () => getOptionalEnvVar("ETH_LOCAL_RPC_BIND
 
 export const ETH_MAINNET_RPC_URL = () => getRequiredEnvVar("ETH_MAINNET_RPC_URL");
 export const ETH_HOODI_RPC_URL = () => getRequiredEnvVar("ETH_HOODI_RPC_URL");
+// L2 RPCs are optional: a vote check that needs one reports that it did not run when it is unset
+export const BNB_RPC_URL = () => getOptionalEnvVar("BNB_RPC_URL");
+// Pins the BNB fork of a vote check; unset, the fork starts at the latest BNB block
+export const BNB_FORK_BLOCK = () => getOptionalEnvVar("BNB_FORK_BLOCK");
 
 export const ETHERSCAN_TOKEN = () => process.env.ETHERSCAN_TOKEN;
 

@@ -65,6 +65,8 @@ jobs:
     env:
       ETH_MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
       ETH_HOODI_RPC_URL: ${{ secrets.HOODI_RPC_URL }}
+      # optional: unset, a vote's BNB checks do not run; the test lists them as NOT CHECKED and still exits 0
+      BNB_RPC_URL: ${{ secrets.BNB_RPC_URL }}
 
     steps:
       - name: Checkout depot repository

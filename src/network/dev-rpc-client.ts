@@ -10,6 +10,7 @@ import {
   WalletClient,
 } from "viem";
 import { RpcClient } from "./rpc-client";
+import type { NetworkName } from "./network";
 import { HexStrPrefixed } from "../common/bytes";
 import { errorMessage } from "../common/errors";
 
@@ -19,7 +20,7 @@ type PublicTestWalletClient = PublicClient<HttpTransport | CustomTransport, Chai
   WalletClient<HttpTransport | CustomTransport, Chain | undefined, undefined> &
   TestClient<DevTestClientMode, HttpTransport | CustomTransport, Chain | undefined, undefined>;
 
-export class DevRpcClient extends RpcClient {
+export class DevRpcClient<TNetwork extends string = NetworkName> extends RpcClient<TNetwork> {
   #testClientPromise: Promise<PublicTestWalletClient> | null = null;
 
   /**
@@ -144,4 +145,9 @@ export class DevRpcClient extends RpcClient {
     })();
     return this.#testClientPromise;
   }
+}
+
+/** `instanceof` narrows a generic client to `DevRpcClient<any>`; this keeps its network type. */
+export function isDevRpcClient<TNetwork extends string>(client: RpcClient<TNetwork>): client is DevRpcClient<TNetwork> {
+  return client instanceof DevRpcClient;
 }

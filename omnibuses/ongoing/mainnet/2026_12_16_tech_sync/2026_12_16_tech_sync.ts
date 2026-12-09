@@ -10,16 +10,19 @@ import {
   keccak256,
   numberToHex,
   parseAbi,
+  parseEventLogs,
   toFunctionSelector,
+  TransactionReceipt,
 } from "viem";
 
 import { AccessControl_ABI } from "@/abi/AccessControl.abi";
 import { CrossChainController_ABI } from "@/abi/CrossChainController.abi";
+import { CrossChainExecutor_ABI } from "@/abi/CrossChainExecutor.abi";
 import { OracleReportSanityChecker_ABI } from "@/abi/OracleReportSanityChecker.abi";
 import { TokenRateNotifier_ABI } from "@/abi/TokenRateNotifier.abi";
 import { contract } from "@/src/contracts";
-import { DevRpcClient } from "@/src/network";
-import { event, expectedEvents as ev, Omnibus } from "@/src/omnibuses";
+import { connectL2, DevRpcClient, L2NetworkName, RpcClient, withL2Fork } from "@/src/network";
+import { event, expectedEvents as ev, LogCollector, Omnibus, ReportNotChecked } from "@/src/omnibuses";
 
 // Vote inputs, copied from 2026_12_16_tech_sync.md
 const AGENT = "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c";
@@ -34,7 +37,14 @@ const BNB_CROSS_CHAIN_CONTROLLER = "0x40C4464fCa8caCd550C33B39d674fC257966022F";
 const ETHEREUM_CHAIN_ID = 1n;
 const BNB_CHAIN_ID = 56n;
 const BNB_MESSAGE_GAS_LIMIT = 1_200_000n;
+// Gas kept free within that limit for what the gas used on the BNB fork does not show. First, the receive logic
+// of a BNB adapter, which the fork does not execute: estimated on BNB at block 138406556, an adapter adds 7,945
+// to 9,437 gas to the controller call. Second, the 1/64 of the remaining gas the EVM withholds from a nested
+// call: at most about 8,300 at each of the two calls of this delivery, adapter to controller and controller
+// to executor.
+const BNB_ADAPTER_GAS_RESERVE = 50_000n;
 const BNB_REQUIRED_CONFIRMATIONS = 2;
+const BNB_PREVIOUS_REQUIRED_CONFIRMATIONS = 3;
 const BNB_BRIDGE_ADAPTERS_COUNT = 4;
 const UPDATE_CONFIRMATIONS_SIGNATURE = "updateConfirmations((uint256,uint8)[])";
 
@@ -64,6 +74,14 @@ const contracts = {
   crossChainController: contract(CrossChainController_ABI, ETHEREUM_CROSS_CHAIN_CONTROLLER, "CrossChainController"),
   sanityChecker: contract(OracleReportSanityChecker_ABI, ORACLE_REPORT_SANITY_CHECKER, "OracleReportSanityChecker"),
   sanityCheckerRoles: contract(AccessControl_ABI, ORACLE_REPORT_SANITY_CHECKER, "OracleReportSanityChecker"),
+};
+
+// The BNB controller runs the same a.DI CrossChainController code as the Ethereum one, so they share the ABI.
+// `abi:sync` does not fetch from BNB, so CrossChainExecutor_ABI was generated with `--from-file` from the ABI of
+// the verified contract at BNB_CROSS_CHAIN_EXECUTOR, which is not a proxy.
+const bnbContracts = {
+  crossChainController: contract(CrossChainController_ABI, BNB_CROSS_CHAIN_CONTROLLER, "BNB CrossChainController"),
+  crossChainExecutor: contract(CrossChainExecutor_ABI, BNB_CROSS_CHAIN_EXECUTOR, "BNB CrossChainExecutor"),
 };
 
 const bridgeProviders = {
@@ -156,7 +174,27 @@ const transactionAbi = [
   },
 ] as const;
 
-/** The action set the BNB CrossChainExecutor queues; the calldata carries the arguments only. */
+/** The single action of the BNB action set; the calldata carries the arguments only. */
+const BNB_ACTION = {
+  target: BNB_CROSS_CHAIN_CONTROLLER,
+  value: 0n,
+  signature: UPDATE_CONFIRMATIONS_SIGNATURE,
+  calldata: encodeAbiParameters(
+    [
+      {
+        type: "tuple[]",
+        components: [
+          { name: "chainId", type: "uint256" },
+          { name: "requiredConfirmations", type: "uint8" },
+        ],
+      },
+    ],
+    [[{ chainId: ETHEREUM_CHAIN_ID, requiredConfirmations: BNB_REQUIRED_CONFIRMATIONS }]],
+  ),
+  withDelegatecall: false,
+} as const;
+
+/** The action set the BNB CrossChainExecutor queues. */
 const BNB_MESSAGE = encodeAbiParameters(
   [
     { name: "targets", type: "address[]" },
@@ -166,24 +204,11 @@ const BNB_MESSAGE = encodeAbiParameters(
     { name: "withDelegatecalls", type: "bool[]" },
   ],
   [
-    [BNB_CROSS_CHAIN_CONTROLLER],
-    [0n],
-    [UPDATE_CONFIRMATIONS_SIGNATURE],
-    [
-      encodeAbiParameters(
-        [
-          {
-            type: "tuple[]",
-            components: [
-              { name: "chainId", type: "uint256" },
-              { name: "requiredConfirmations", type: "uint8" },
-            ],
-          },
-        ],
-        [[{ chainId: ETHEREUM_CHAIN_ID, requiredConfirmations: BNB_REQUIRED_CONFIRMATIONS }]],
-      ),
-    ],
-    [false],
+    [BNB_ACTION.target],
+    [BNB_ACTION.value],
+    [BNB_ACTION.signature],
+    [BNB_ACTION.calldata],
+    [BNB_ACTION.withDelegatecall],
   ],
 );
 
@@ -247,8 +272,11 @@ async function checkStateBeforeProposal(client: DevRpcClient) {
   assert.isFalse(await hasLimitManagerRole(client, AGENT), "Agent holds the limit manager role before the proposal");
 }
 
-/** The state the executed proposal leaves on Ethereum; needs no before-state. */
-async function checkFinalState(client: DevRpcClient) {
+/**
+ * The state the executed proposal leaves on Ethereum; needs no before-state.
+ * Returns the id of the envelope with the BNB message, for the checks of its delivery.
+ */
+async function checkFinalState(client: DevRpcClient): Promise<{ bnbEnvelopeId: Hex }> {
   assert.isFalse(
     isObserver(await readObservers(client), OP_STACK_TOKEN_RATE_PUSHER),
     "OpStackTokenRatePusher is still an observer of TokenRateNotifier",
@@ -260,16 +288,12 @@ async function checkFinalState(client: DevRpcClient) {
 
   // The envelope id depends on its nonce, so the registered envelope is looked up among the issued nonces.
   const envelopeNonce = await client.read(contracts.crossChainController, "getCurrentEnvelopeNonce", []);
+  const envelopeIds = Array.from({ length: Number(envelopeNonce) }, (_, nonce) => bnbEnvelope(BigInt(nonce)).id);
   const registered = await Promise.all(
-    Array.from({ length: Number(envelopeNonce) }, (_, nonce) =>
-      client.read(contracts.crossChainController, "isEnvelopeRegistered", [bnbEnvelope(BigInt(nonce)).id]),
-    ),
+    envelopeIds.map((id) => client.read(contracts.crossChainController, "isEnvelopeRegistered", [id])),
   );
-  assert.equal(
-    registered.filter(Boolean).length,
-    1,
-    "Expected exactly one registered envelope with the BNB confirmations message",
-  );
+  const registeredIds = envelopeIds.filter((_, index) => registered[index]);
+  assert.lengthOf(registeredIds, 1, "Expected exactly one registered envelope with the BNB confirmations message");
 
   const limits = await client.read(contracts.sanityChecker, "getOracleReportLimits", []);
   assert.equal(limits.consolidationEthAmountPerDayLimit, CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT);
@@ -295,6 +319,263 @@ async function checkFinalState(client: DevRpcClient) {
       ),
     );
   }
+  return { bnbEnvelopeId: registeredIds[0] };
+}
+
+// ---
+// BNB: what the forwarded message does after the bridges deliver it
+// ---
+
+// IExecutorBase.ActionsSetState and ICrossChainReceiver.EnvelopeState
+const ACTIONS_SET_STATE = { Queued: 0, Executed: 1, Canceled: 2, Expired: 3 } as const;
+const ENVELOPE_STATE = { None: 0, Confirmed: 1, Delivered: 2 } as const;
+
+interface ForwardedTransaction {
+  transactionId: Hex;
+  envelopeId: Hex;
+  encodedTransaction: Hex;
+  /** The BNB adapter each Ethereum forwarder addressed, in the forwarding order. */
+  destinationAdapters: Address[];
+}
+
+/**
+ * The transaction the Ethereum controller handed to every BNB adapter, read from the proposal receipt.
+ * The BNB check delivers these emitted bytes, not a copy rebuilt from the description: rebuilt bytes would
+ * only test the description against itself.
+ */
+function readForwardedTransaction(receipt: TransactionReceipt): ForwardedTransaction {
+  const forwarded = parseEventLogs({
+    abi: CrossChainController_ABI,
+    eventName: "TransactionForwardingAttempted",
+    logs: receipt.logs,
+  }).filter(({ address, args }) => {
+    return isAddressEqual(address, ETHEREUM_CROSS_CHAIN_CONTROLLER) && args.destinationChainId === BNB_CHAIN_ID;
+  });
+  assert.lengthOf(forwarded, BNB_BRIDGE_ADAPTERS_COUNT, "Forwarding attempts to BNB");
+  const [{ args }] = forwarded;
+  for (const { args: other } of forwarded) {
+    assert.equal(other.encodedTransaction, args.encodedTransaction, "Every BNB adapter got the same transaction");
+  }
+  return {
+    transactionId: args.transactionId,
+    envelopeId: args.envelopeId,
+    encodedTransaction: args.encodedTransaction,
+    destinationAdapters: forwarded.map(({ args: { destinationBridgeAdapter } }) => destinationBridgeAdapter),
+  };
+}
+
+/**
+ * Delivers the forwarded transaction on a BNB fork, as each receiver adapter would after its bridge relays it,
+ * and executes the queued action set. Covers the BNB controller and executor; the bridges are assumed to relay
+ * the bytes unchanged and are not simulated.
+ */
+async function checkBnbDeliveryOnFork(forwarded: ForwardedTransaction, notChecked: ReportNotChecked) {
+  await withL2Fork("bnb", "BNB delivery and execution of the confirmations update", notChecked, (client) =>
+    deliverAndExecuteOnBnb(client, forwarded),
+  );
+}
+
+async function deliverAndExecuteOnBnb(
+  client: DevRpcClient<L2NetworkName>,
+  { transactionId, envelopeId, encodedTransaction, destinationAdapters }: ForwardedTransaction,
+) {
+  const { crossChainController, crossChainExecutor } = bnbContracts;
+  const receivers = await client.read(crossChainController, "getReceiverBridgeAdaptersByChain", [ETHEREUM_CHAIN_ID]);
+  // A bridge delivers to the adapter its Ethereum forwarder addresses, and the BNB controller counts a confirmation
+  // only from its own receiver adapters. Unless the two sets are the same, the fork would confirm from adapters
+  // the real bridges never reach. The transaction is then delivered from the addressed adapters.
+  assert.sameMembers(
+    destinationAdapters.map((adapter) => adapter.toLowerCase()),
+    receivers.map((adapter) => adapter.toLowerCase()),
+    "The BNB adapters the Ethereum forwarders address are not the BNB controller's receiver adapters for Ethereum",
+  );
+  const configBefore = await client.read(crossChainController, "getConfigurationByChain", [ETHEREUM_CHAIN_ID]);
+  assert.equal(configBefore.requiredConfirmation, BNB_PREVIOUS_REQUIRED_CONFIRMATIONS);
+  const actionsSetId = await client.read(crossChainExecutor, "getActionsSetCount", []);
+  // The fork reads the delivery status the way the live check does, at each of its stages.
+  assert.deepEqual(await readBnbDelivery(client, envelopeId), { status: "not delivered" });
+
+  for (const [index, adapter] of destinationAdapters.entries()) {
+    const confirmations = index + 1;
+    await client.impersonate(adapter, 10n ** 18n);
+    const receipt = await client.write(
+      crossChainController,
+      "receiveCrossChainMessage",
+      [encodedTransaction, ETHEREUM_CHAIN_ID],
+      { from: adapter },
+    );
+    await client.stopImpersonating(adapter);
+
+    const expectedEvents = [
+      event(crossChainController, "TransactionReceived", [
+        transactionId,
+        envelopeId,
+        ETHEREUM_CHAIN_ID,
+        null,
+        adapter,
+        confirmations,
+      ]),
+    ];
+    // The threshold the message lowers still applies to the message itself.
+    const delivers = confirmations === BNB_PREVIOUS_REQUIRED_CONFIRMATIONS;
+    if (delivers) {
+      expectedEvents.push(
+        event(crossChainExecutor, "MessageReceived", [AGENT, ETHEREUM_CHAIN_ID, BNB_MESSAGE]),
+        event(crossChainExecutor, "ActionsSetQueued", [
+          actionsSetId,
+          [BNB_ACTION.target],
+          [BNB_ACTION.value],
+          [BNB_ACTION.signature],
+          [BNB_ACTION.calldata],
+          [BNB_ACTION.withDelegatecall],
+          null,
+        ]),
+        // the controller catches a failed delivery and reports it here instead of reverting
+        event(crossChainController, "EnvelopeDeliveryAttempted", [envelopeId, null, true]),
+      );
+      // A bridge runs its adapter's receive logic and this controller call within BNB_MESSAGE_GAS_LIMIT. The
+      // adapter's part is not executed here, so the check keeps BNB_ADAPTER_GAS_RESERVE free for it. It asks
+      // only that the limit is enough, not for a safety factor on top. The measured gas also counts the cost
+      // of a top-level transaction (about 30,000), which a bridge does not pay within the limit.
+      assert.isTrue(
+        receipt.gasUsed + BNB_ADAPTER_GAS_RESERVE <= BNB_MESSAGE_GAS_LIMIT,
+        `Delivery used ${receipt.gasUsed} gas, which leaves less than ${BNB_ADAPTER_GAS_RESERVE} of the ` +
+          `${BNB_MESSAGE_GAS_LIMIT} gas limit for the adapter`,
+      );
+    }
+    const logs = new LogCollector(receipt.logs);
+    logs.assertEvents(expectedEvents);
+    logs.assertNothingLeft();
+
+    assert.equal(
+      await client.read(crossChainController, "getEnvelopeState", [envelopeId]),
+      confirmations < BNB_PREVIOUS_REQUIRED_CONFIRMATIONS ? ENVELOPE_STATE.None : ENVELOPE_STATE.Delivered,
+      `Envelope state after ${confirmations} confirmations`,
+    );
+    assert.equal(
+      await client.read(crossChainExecutor, "getActionsSetCount", []),
+      confirmations < BNB_PREVIOUS_REQUIRED_CONFIRMATIONS ? actionsSetId : actionsSetId + 1n,
+      `Action sets after ${confirmations} confirmations`,
+    );
+  }
+
+  assert.deepInclude(await readBnbDelivery(client, envelopeId), { status: "queued", actionsSetId });
+  const { executionTime } = await client.read(crossChainExecutor, "getActionsSetById", [actionsSetId]);
+  if (executionTime > BigInt(await client.getChainTime())) {
+    await client.setTime(executionTime);
+  }
+  // Anyone can execute a queued action set.
+  await client.impersonate(STRANGER, 10n ** 18n);
+  const receipt = await client.write(crossChainExecutor, "execute", [actionsSetId], { from: STRANGER });
+  await client.stopImpersonating(STRANGER);
+  const logs = new LogCollector(receipt.logs);
+  logs.assertEvents([
+    event(crossChainController, "ConfirmationsUpdated", [BNB_REQUIRED_CONFIRMATIONS, ETHEREUM_CHAIN_ID]),
+    event(crossChainExecutor, "ActionsSetExecuted", [actionsSetId, STRANGER, null]),
+  ]);
+  logs.assertNothingLeft();
+
+  assert.deepEqual(await readBnbDelivery(client, envelopeId), { status: "executed", actionsSetId });
+  assert.deepEqual(await client.read(crossChainController, "getConfigurationByChain", [ETHEREUM_CHAIN_ID]), {
+    ...configBefore,
+    requiredConfirmation: BNB_REQUIRED_CONFIRMATIONS,
+  });
+  assert.deepEqual(
+    await client.read(crossChainController, "getReceiverBridgeAdaptersByChain", [ETHEREUM_CHAIN_ID]),
+    receivers,
+    "BNB receiver adapters changed",
+  );
+}
+
+type BnbDelivery =
+  | { status: "not delivered" }
+  | { status: "queued"; actionsSetId: bigint; executableUntil: bigint }
+  | { status: "executed"; actionsSetId: bigint };
+
+/**
+ * Where the delivery of the envelope stands on BNB. Fails for a failed delivery, for an expired or cancelled
+ * action set and for an executed one that left another confirmations threshold.
+ */
+async function readBnbDelivery(client: RpcClient<L2NetworkName>, envelopeId: Hex): Promise<BnbDelivery> {
+  const { crossChainController, crossChainExecutor } = bnbContracts;
+  const envelopeState = await client.read(crossChainController, "getEnvelopeState", [envelopeId]);
+  if (envelopeState === ENVELOPE_STATE.None) {
+    return { status: "not delivered" };
+  }
+  // The controller catches a failed delivery and leaves the envelope confirmed, which queues nothing.
+  assert.equal(
+    envelopeState,
+    ENVELOPE_STATE.Delivered,
+    `The BNB delivery of envelope ${envelopeId} failed; anyone can retry it with deliverEnvelope`,
+  );
+
+  // The executor does not record which envelope queued an action set, so the set is recognised by its content.
+  // A second set with the same content would make that ambiguous and fails the check.
+  const count = await client.read(crossChainExecutor, "getActionsSetCount", []);
+  const actionsSetIds = Array.from({ length: Number(count) }, (_, id) => BigInt(id));
+  const actionsSets = await Promise.all(
+    actionsSetIds.map((id) => client.read(crossChainExecutor, "getActionsSetById", [id])),
+  );
+  const matching = actionsSetIds.filter((id) => isConfirmationsUpdate(actionsSets[Number(id)]));
+  assert.lengthOf(matching, 1, "BNB action sets with the confirmations update of the delivered envelope");
+  const [actionsSetId] = matching;
+
+  const state = await client.read(crossChainExecutor, "getCurrentState", [actionsSetId]);
+  if (state === ACTIONS_SET_STATE.Queued) {
+    const gracePeriod = await client.read(crossChainExecutor, "getGracePeriod", []);
+    return {
+      status: "queued",
+      actionsSetId,
+      executableUntil: actionsSets[Number(actionsSetId)].executionTime + gracePeriod,
+    };
+  }
+  assert.equal(state, ACTIONS_SET_STATE.Executed, `BNB action set ${actionsSetId} is expired or cancelled`);
+  const config = await client.read(crossChainController, "getConfigurationByChain", [ETHEREUM_CHAIN_ID]);
+  assert.equal(config.requiredConfirmation, BNB_REQUIRED_CONFIRMATIONS);
+  return { status: "executed", actionsSetId };
+}
+
+/**
+ * The live BNB chain after the vote is enacted, followed by the envelope the Ethereum controller registered.
+ * Delivery is asynchronous: until the message is delivered and its action set executed, BNB has no final state
+ * to check, and the check is reported as not run.
+ */
+async function checkBnbLiveState(envelopeId: Hex, notChecked: ReportNotChecked) {
+  const check = "the confirmations update on the live BNB chain";
+  const client = await connectL2("bnb", check, notChecked);
+  if (client === null) {
+    return;
+  }
+  const delivery = await readBnbDelivery(client, envelopeId);
+  if (delivery.status === "not delivered") {
+    notChecked(check, "The message is not delivered to BNB yet: rerun once the bridges have delivered it.");
+  }
+  if (delivery.status === "queued") {
+    const until = new Date(Number(delivery.executableUntil) * 1000).toISOString();
+    notChecked(
+      check,
+      `Action set ${delivery.actionsSetId} is queued and anyone can execute it until ${until}: rerun once it is executed.`,
+    );
+  }
+}
+
+interface ActionsSet {
+  targets: readonly Address[];
+  values: readonly bigint[];
+  signatures: readonly string[];
+  calldatas: readonly Hex[];
+  withDelegatecalls: readonly boolean[];
+}
+
+function isConfirmationsUpdate(actionsSet: ActionsSet): boolean {
+  return (
+    actionsSet.targets.length === 1 &&
+    isAddressEqual(actionsSet.targets[0], BNB_ACTION.target) &&
+    actionsSet.values[0] === BNB_ACTION.value &&
+    actionsSet.signatures[0] === BNB_ACTION.signature &&
+    actionsSet.calldatas[0].toLowerCase() === BNB_ACTION.calldata.toLowerCase() &&
+    actionsSet.withDelegatecalls[0] === BNB_ACTION.withDelegatecall
+  );
 }
 
 export default Omnibus.create({
@@ -323,7 +604,7 @@ export default Omnibus.create({
     await checkStateBeforeProposal(client);
   },
 
-  testProposal: async ({ client, passProposals }) => {
+  testProposal: async ({ client, passProposals, notChecked }) => {
     await checkStateBeforeProposal(client);
     const [observersBefore, limitsBefore, envelopeNonceBefore, transactionNonceBefore, bnbAdapters] = await Promise.all(
       [
@@ -366,7 +647,10 @@ export default Omnibus.create({
       ]);
     const [ccipAdapter, layerZeroAdapter, hyperlaneAdapter, wormholeAdapter] = bnbAdapters;
 
-    const [proposal] = (await passProposals()).proposalEvents;
+    const {
+      proposalEvents: [proposal],
+      executeReceipts: [proposalReceipt],
+    } = await passProposals();
     proposal.call(0, [
       [event(contracts.tokenRateNotifier, "ObserverRemoved", [OP_STACK_TOKEN_RATE_PUSHER, pusherBefore.kind])],
       [
@@ -448,9 +732,15 @@ export default Omnibus.create({
     });
 
     await checkFinalState(client);
+
+    await checkBnbDeliveryOnFork(readForwardedTransaction(proposalReceipt), notChecked);
   },
 
-  testFinalState: async ({ client }) => {
-    await checkFinalState(client);
+  testFinalState: async ({ client, stage, notChecked }) => {
+    const { bnbEnvelopeId } = await checkFinalState(client);
+    // Until the vote is enacted its message exists on the fork only, where testProposal delivers it.
+    if (stage === "executed") {
+      await checkBnbLiveState(bnbEnvelopeId, notChecked);
+    }
   },
 });
