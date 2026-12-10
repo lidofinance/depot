@@ -1,0 +1,163 @@
+import { assert } from "chai";
+import sinon from "sinon";
+import type { NetworkConnection } from "hardhat/types/network";
+
+import { KnownError } from "@/src/common/errors";
+import { connectL2, l2Deps, withL2Fork } from "@/src/network/l2";
+
+const BNB_URL = "https://bnb.rpc.invalid";
+
+/** Answers JSON-RPC calls over `fetch` the way the L2 endpoint would. */
+function serveRpc(results: Record<string, unknown>) {
+  globalThis.fetch = ((_input: unknown, init?: RequestInit) => {
+    const { id, method } = JSON.parse(String(init?.body)) as { id: number; method: string };
+    if (!(method in results)) {
+      return Promise.reject(new Error(`unexpected: ${method}`));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ jsonrpc: "2.0", id, result: results[method] })));
+  }) as typeof fetch;
+}
+
+describe("L2 clients", () => {
+  const originalFetch = globalThis.fetch;
+  /** Stands in for the reporter the runner hands to a vote's test function. */
+  let notChecked: sinon.SinonStub<[check: string, remedy: string], void>;
+
+  beforeEach(() => {
+    notChecked = sinon.stub();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    sinon.restore();
+  });
+
+  /** An in-process fork the way Hardhat returns it; `request` answers the fork's own RPC. */
+  function forkConnection(
+    networkConfig: object = { type: "edr-simulated", forking: { enabled: true } },
+    request: (method: string) => Promise<unknown> = () => Promise.resolve("0x10"),
+  ) {
+    const close = sinon.stub().resolves();
+    const provider = { request: ({ method }: { method: string }) => request(method) };
+    const connection = { provider, close, networkConfig } as unknown as NetworkConnection;
+    return { connection, close };
+  }
+
+  function stubFork(connection: NetworkConnection, forkBlock?: string) {
+    sinon.stub(l2Deps, "getRpcUrl").returns(BNB_URL);
+    sinon.stub(l2Deps, "getForkBlock").returns(forkBlock);
+    serveRpc({ eth_chainId: "0x38" });
+    return sinon.stub(l2Deps, "connectFork").resolves(connection);
+  }
+
+  it("reports the check as not run when the L2 RPC URL is unset", async () => {
+    sinon.stub(l2Deps, "getRpcUrl").returns(undefined);
+    const connectFork = sinon.stub(l2Deps, "connectFork");
+    const run = sinon.stub().resolves();
+
+    assert.isNull(await connectL2("bnb", "the live check", notChecked));
+    await withL2Fork("bnb", "the fork check", notChecked, run);
+
+    sinon.assert.notCalled(connectFork);
+    sinon.assert.notCalled(run);
+    assert.deepEqual(notChecked.args, [
+      ["the live check", "Set BNB_RPC_URL to run it."],
+      ["the fork check", "Set BNB_RPC_URL to run it."],
+    ]);
+  });
+
+  it("refuses an RPC URL that serves another chain before forking it", async () => {
+    sinon.stub(l2Deps, "getRpcUrl").returns(BNB_URL);
+    sinon.stub(l2Deps, "getForkBlock").returns(undefined);
+    const connectFork = sinon.stub(l2Deps, "connectFork");
+    serveRpc({ eth_chainId: "0x1" });
+
+    const error = await withL2Fork("bnb", "the fork check", notChecked, () => Promise.resolve()).catch(
+      (e: unknown) => e,
+    );
+
+    assert.instanceOf(error, KnownError);
+    assert.include((error as Error).message, "BNB_RPC_URL serves chain id 1, expected 56");
+    sinon.assert.notCalled(connectFork);
+  });
+
+  it("runs the check on a fork under the L2's chain id and closes the fork", async () => {
+    const { connection, close } = forkConnection();
+    const connectFork = stubFork(connection);
+    const log = sinon.stub(console, "log");
+    const run = sinon.stub().resolves();
+
+    await withL2Fork("bnb", "the fork check", notChecked, run);
+
+    sinon.assert.calledOnceWithExactly(connectFork, 56, BNB_URL, undefined);
+    sinon.assert.calledOnce(run);
+    assert.equal(run.firstCall.args[0].getNetworkName(), "bnb");
+    sinon.assert.callOrder(run, close);
+    sinon.assert.calledOnce(close);
+    assert.include(String(log.firstCall.args[0]), "Forked BNB Smart Chain at block 16");
+    sinon.assert.notCalled(notChecked);
+  });
+
+  it("forks at the pinned block", async () => {
+    const { connection } = forkConnection();
+    const connectFork = stubFork(connection, "123");
+    const log = sinon.stub(console, "log");
+
+    await withL2Fork("bnb", "the fork check", notChecked, () => Promise.resolve());
+
+    sinon.assert.calledOnceWithExactly(connectFork, 56, BNB_URL, 123n);
+    assert.include(String(log.firstCall.args[0]), "pinned by BNB_FORK_BLOCK");
+  });
+
+  it("refuses a fork block that is not a positive integer", async () => {
+    const { connection } = forkConnection();
+    const connectFork = stubFork(connection, "latest");
+
+    const error = await withL2Fork("bnb", "the fork check", notChecked, () => Promise.resolve()).catch(
+      (e: unknown) => e,
+    );
+
+    assert.instanceOf(error, KnownError);
+    assert.include((error as Error).message, 'BNB_FORK_BLOCK must be a positive integer, got "latest"');
+    sinon.assert.notCalled(connectFork);
+  });
+
+  it("refuses a default network that is not an in-process fork, and closes it", async () => {
+    const { connection, close } = forkConnection({ type: "http" });
+    stubFork(connection);
+    const run = sinon.stub().resolves();
+
+    const error = await withL2Fork("bnb", "the fork check", notChecked, run).catch((e: unknown) => e);
+
+    assert.include((error as Error).message, 'Expected an in-process fork of BNB Smart Chain on the network "default"');
+    sinon.assert.notCalled(run);
+    sinon.assert.calledOnce(close);
+  });
+
+  it("closes the fork when it fails before the check starts", async () => {
+    const { connection, close } = forkConnection(undefined, () => Promise.reject(new Error("the RPC dropped")));
+    stubFork(connection);
+    const run = sinon.stub().resolves();
+
+    const error = await withL2Fork("bnb", "the fork check", notChecked, run).catch((e: unknown) => e);
+
+    assert.include((error as Error).message, "the RPC dropped");
+    sinon.assert.notCalled(run);
+    sinon.assert.calledOnce(close);
+  });
+
+  it("keeps the error of the check when closing the fork fails too", async () => {
+    const { connection, close } = forkConnection();
+    close.rejects(new Error("close failed"));
+    stubFork(connection);
+    const log = sinon.stub(console, "log");
+
+    const error = await withL2Fork("bnb", "the fork check", notChecked, () =>
+      Promise.reject(new Error("the check failed")),
+    ).catch((e: unknown) => e);
+
+    assert.equal((error as Error).message, "the check failed");
+    sinon.assert.calledOnce(close);
+    assert.include(String(log.lastCall.args[0]), "Failed to close the BNB Smart Chain fork: close failed");
+  });
+});

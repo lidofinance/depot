@@ -1,0 +1,1088 @@
+import { assert } from "chai";
+import { rejects } from "node:assert/strict";
+import {
+  Address,
+  concat,
+  decodeAbiParameters,
+  encodeAbiParameters,
+  getAbiItem,
+  Hex,
+  isAddressEqual,
+  keccak256,
+  Log,
+  numberToHex,
+  parseAbi,
+  parseEventLogs,
+  toFunctionSelector,
+  TransactionReceipt,
+} from "viem";
+
+import { AccessControl_ABI } from "@/abi/AccessControl.abi";
+import { CrossChainController_ABI } from "@/abi/CrossChainController.abi";
+import { CrossChainExecutor_ABI } from "@/abi/CrossChainExecutor.abi";
+import { Lido_ABI } from "@/abi/Lido.abi";
+import { OracleReportSanityChecker_ABI } from "@/abi/OracleReportSanityChecker.abi";
+import { StakingRouter_ABI } from "@/abi/StakingRouter.abi";
+import { TokenRateNotifier_ABI } from "@/abi/TokenRateNotifier.abi";
+import { contract } from "@/src/contracts";
+import { connectL2, DevRpcClient, L2NetworkName, RpcClient, withL2Fork } from "@/src/network";
+import { event, expectedEvents as ev, LogCollector, Omnibus, ReportNotChecked } from "@/src/omnibuses";
+
+// Vote inputs, copied from 2026_12_16_tech_sync.md
+const AGENT = "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c";
+const STRANGER = "0x0000000000000000000000000000000000000703";
+
+const TOKEN_RATE_NOTIFIER = "0xbe05d12Fd10919F1881125006523452F6aFF791b";
+const OP_STACK_TOKEN_RATE_PUSHER = "0xd54c1c6413caac3477AC14b2a80D5398E3c32FfE";
+
+const ETHEREUM_CROSS_CHAIN_CONTROLLER = "0x93559892D3C7F66DE4570132d68b69BD3c369A7C";
+const BNB_CROSS_CHAIN_EXECUTOR = "0x8E5175D17f74d1D512de59b2f5d5A5d8177A123d";
+const BNB_CROSS_CHAIN_CONTROLLER = "0x40C4464fCa8caCd550C33B39d674fC257966022F";
+const ETHEREUM_CHAIN_ID = 1n;
+const BNB_CHAIN_ID = 56n;
+const BNB_MESSAGE_GAS_LIMIT = 1_200_000n;
+// Gas kept free within that limit for what the gas used on the BNB fork does not show. First, the receive logic
+// of a BNB adapter, which the fork does not execute: estimated on BNB at block 138406556, an adapter adds 7,945
+// to 9,437 gas to the controller call. Second, the 1/64 of the remaining gas the EVM withholds from a nested
+// call: at most about 8,300 at each of the two calls of this delivery, adapter to controller and controller
+// to executor.
+const BNB_ADAPTER_GAS_RESERVE = 50_000n;
+const BNB_REQUIRED_CONFIRMATIONS = 2;
+const BNB_PREVIOUS_REQUIRED_CONFIRMATIONS = 3;
+const BNB_BRIDGE_ADAPTERS_COUNT = 4;
+const UPDATE_CONFIRMATIONS_SIGNATURE = "updateConfirmations((uint256,uint8)[])";
+
+const ORACLE_REPORT_SANITY_CHECKER = "0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9";
+const CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE =
+  "0x66104568a23709e40729cd6c0b4b24e296898510ab1a757d8d76d8b7bb8ddcab";
+const PREVIOUS_CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 93_375n;
+const CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 148_275n;
+
+const ITEM_TITLE =
+  "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4 and raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day";
+
+// Bridge provider contracts that log inside `forwardMessage`. The description does not name them:
+// they are the emitters observed in the fork receipt, in the order of the a.DI adapters of BNB.
+const LINK_TOKEN = "0x514910771AF9Ca656af840dff83E8264EcF986CA";
+const CCIP_ON_RAMP = "0xc3423F3FB30857D9C14717b119884b1B63d250b7";
+const LAYER_ZERO_SEND_LIBRARY = "0xbB2Ea70C9E858123480642Cf96acbcCE1372dCe1";
+const LAYER_ZERO_ENDPOINT = "0x1a44076050125825900e736c501f859c50fE728c";
+const HYPERLANE_MAILBOX = "0xc005dc82818d67AF737725bD4bf75435d065D239";
+const HYPERLANE_MERKLE_TREE_HOOK = "0x48e6c30B97748d1e2e03bf3e9FbE3890ca5f8CCA";
+const HYPERLANE_GAS_PAYMASTER = "0x9e6B1022bE9BBF5aFd152483DAD9b88911bC8611";
+const WORMHOLE_CORE = "0x98f3c9e6E3fAce36bAAd05FE09d375Ef1464288B";
+const WORMHOLE_RELAYER = "0x27428DD2d3DD32A4D7f7C497eAaa23130d894911";
+
+// ---
+// Scenario inputs: what the checks of the changed behaviour act through. The description names none of them.
+// ---
+
+// Lido contracts, from https://docs.lido.fi/deployed-contracts/. Accounting is the notifier's TOKEN_RATE_PROVIDER,
+// the only caller it accepts a rebase notification from; StakingRevenueSource is the observer that stays.
+const LIDO = "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84";
+const ACCOUNTING = "0x23ED611be0e1a820978875C0122F92260804cdDf";
+const STAKING_ROUTER = "0xFdDf38947aFB03C621C71b06C9C70bce73f12999";
+const STAKING_REVENUE_SOURCE = "0x6220212a33a87Ed7Cc386B67eB2c393974F28C38";
+// TokenRateOracle on Optimism, the L2 recipient of a rate push, from the same page
+const OPTIMISM_TOKEN_RATE_ORACLE = "0x294ED1f214F4e0ecAE31C3Eae4F04EBB3b36C9d0";
+// Optimism contracts on Ethereum that log inside a rate push: the emitters observed in the fork receipt
+const OPTIMISM_L1_CROSS_DOMAIN_MESSENGER = "0x25ace71c97B33Cc4729CF772ae268934F7ab5fA1";
+const OPTIMISM_PORTAL = "0xbEb5Fc579115071764c7423A4f12eDde41f106Ed";
+
+const ONE_DAY = 86_400n;
+const GWEI = 10n ** 9n;
+const ETHER = 10n ** 18n;
+// A rebase with protocol fees, so that StakingRevenueSource logs its notification; it logs nothing for zero fees.
+const REBASE_REWARDS = 100n * ETHER;
+const REBASE_FEE_SHARES = 1n * ETHER;
+
+// The checker bounds the validators exited in a day by (exitedEthAmountPerDayLimit + consolidationEthAmountPerDayLimit)
+// * 2 ETH, counting 32 ETH for a validator. With exitedEthAmountPerDayLimit of 57,600 that is
+// (57,600 + 93,375) * 2 = 301,950 ETH before the proposal and (57,600 + 148,275) * 2 = 411,750 ETH after it.
+const PREVIOUS_MAX_EXITED_VALIDATORS_PER_DAY = 9_435n; // 301,920 ETH
+const MAX_EXITED_VALIDATORS_PER_DAY = 12_867n; // 411,744 ETH
+// The checker bounds the growth of module balances in a day by the consolidation limit plus what activations and
+// the annual balance increase limit allow. With no activations the latter is about 2,600 ETH for the 9.6M ETH of
+// validators, so the first amount is between the two bounds (about 96,000 and 151,000 ETH) and the second is
+// above both.
+const CONSOLIDATION_WITHIN_NEW_LIMIT_ONLY = 120_000n * ETHER;
+const CONSOLIDATION_ABOVE_NEW_LIMIT = 160_000n * ETHER;
+
+const contracts = {
+  lido: contract(Lido_ABI, LIDO, "Lido"),
+  stakingRouter: contract(StakingRouter_ABI, STAKING_ROUTER, "StakingRouter"),
+  tokenRateNotifier: contract(TokenRateNotifier_ABI, TOKEN_RATE_NOTIFIER, "TokenRateNotifier"),
+  crossChainController: contract(CrossChainController_ABI, ETHEREUM_CROSS_CHAIN_CONTROLLER, "CrossChainController"),
+  sanityChecker: contract(OracleReportSanityChecker_ABI, ORACLE_REPORT_SANITY_CHECKER, "OracleReportSanityChecker"),
+  sanityCheckerRoles: contract(AccessControl_ABI, ORACLE_REPORT_SANITY_CHECKER, "OracleReportSanityChecker"),
+};
+
+// The BNB controller runs the same a.DI CrossChainController code as the Ethereum one, so they share the ABI.
+// `abi:sync` does not fetch from BNB, so CrossChainExecutor_ABI was generated with `--from-file` from the ABI of
+// the verified contract at BNB_CROSS_CHAIN_EXECUTOR, which is not a proxy.
+const bnbContracts = {
+  crossChainController: contract(CrossChainController_ABI, BNB_CROSS_CHAIN_CONTROLLER, "BNB CrossChainController"),
+  crossChainExecutor: contract(CrossChainExecutor_ABI, BNB_CROSS_CHAIN_EXECUTOR, "BNB CrossChainExecutor"),
+};
+
+// No ABI of these is checked in; the fragments cover what the scenarios call and match. The pusher function is
+// the one the notifier calls on a NoArgs observer; the event signatures hash to the topics of the fork receipt.
+const rateObservers = {
+  opStackTokenRatePusher: contract(
+    parseAbi(["function pushTokenRate()"]),
+    OP_STACK_TOKEN_RATE_PUSHER,
+    "OpStackTokenRatePusher",
+  ),
+  stakingRevenueSource: contract(
+    parseAbi(["event RevenueAccumulatedInStEth(uint256 stEthAmount, uint256 pendingRevenueStEth)"]),
+    STAKING_REVENUE_SOURCE,
+    "StakingRevenueSource",
+  ),
+  optimismMessenger: contract(
+    parseAbi([
+      "event SentMessage(address indexed target, address sender, bytes message, uint256 messageNonce, uint256 gasLimit)",
+      "event SentMessageExtension1(address indexed sender, uint256 value)",
+    ]),
+    OPTIMISM_L1_CROSS_DOMAIN_MESSENGER,
+    "Optimism L1CrossDomainMessenger",
+  ),
+  optimismPortal: contract(
+    parseAbi([
+      "event TransactionDeposited(address indexed from, address indexed to, uint256 indexed version, bytes opaqueData)",
+    ]),
+    OPTIMISM_PORTAL,
+    "OptimismPortal",
+  ),
+};
+
+const bridgeProviders = {
+  link: contract(
+    parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]),
+    LINK_TOKEN,
+    "LINK",
+  ),
+  ccipOnRamp: contract(
+    parseAbi([
+      "struct Receipt { address issuer; uint32 destGasLimit; uint32 destBytesOverhead; uint256 feeTokenAmount; bytes extraArgs; }",
+      "event CCIPMessageSent(uint64 indexed destChainSelector, address indexed sender, bytes32 indexed messageId, address feeToken, uint256 tokenAmountBeforeTokenPoolFees, bytes encodedMessage, Receipt[] receipts, bytes[] verifierBlobs)",
+    ]),
+    CCIP_ON_RAMP,
+    "CCIP OnRamp",
+  ),
+  layerZeroSendLibrary: contract(
+    parseAbi([
+      "event ExecutorFeePaid(address executor, uint256 fee)",
+      "event DVNFeePaid(address[] requiredDVNs, address[] optionalDVNs, uint256[] fees)",
+    ]),
+    LAYER_ZERO_SEND_LIBRARY,
+    "LayerZero SendUln302",
+  ),
+  layerZeroEndpoint: contract(
+    parseAbi(["event PacketSent(bytes encodedPayload, bytes options, address sendLibrary)"]),
+    LAYER_ZERO_ENDPOINT,
+    "LayerZero EndpointV2",
+  ),
+  hyperlaneMailbox: contract(
+    parseAbi([
+      "event Dispatch(address indexed sender, uint32 indexed destination, bytes32 indexed recipient, bytes message)",
+      "event DispatchId(bytes32 indexed messageId)",
+    ]),
+    HYPERLANE_MAILBOX,
+    "Hyperlane Mailbox",
+  ),
+  hyperlaneMerkleTreeHook: contract(
+    parseAbi(["event InsertedIntoTree(bytes32 messageId, uint32 index)"]),
+    HYPERLANE_MERKLE_TREE_HOOK,
+    "Hyperlane MerkleTreeHook",
+  ),
+  hyperlaneGasPaymaster: contract(
+    parseAbi([
+      "event GasPayment(bytes32 indexed messageId, uint32 indexed destinationDomain, uint256 gasAmount, uint256 payment)",
+    ]),
+    HYPERLANE_GAS_PAYMASTER,
+    "Hyperlane InterchainGasPaymaster",
+  ),
+  wormholeCore: contract(
+    parseAbi([
+      "event LogMessagePublished(address indexed sender, uint64 sequence, uint32 nonce, bytes payload, uint8 consistencyLevel)",
+    ]),
+    WORMHOLE_CORE,
+    "Wormhole Core",
+  ),
+  wormholeRelayer: contract(
+    parseAbi(["event SendEvent(uint64 indexed sequence, uint256 deliveryQuote, uint256 paymentForExtraReceiverValue)"]),
+    WORMHOLE_RELAYER,
+    "Wormhole Relayer",
+  ),
+};
+
+// A dev node reports the notifier's custom error by its selector, a decoding client by its name.
+const NO_OBSERVER_TO_REMOVE = new RegExp(`ErrorNoObserverToRemove|${toFunctionSelector("ErrorNoObserverToRemove()")}`);
+const EXITED_ETH_AMOUNT_PER_DAY_LIMIT_EXCEEDED = new RegExp(
+  `ExitedEthAmountPerDayLimitExceeded|${toFunctionSelector("ExitedEthAmountPerDayLimitExceeded(uint256,uint256)")}`,
+);
+const INCORRECT_TOTAL_MODULE_VALIDATORS_BALANCE_INCREASE = new RegExp(
+  `IncorrectTotalModuleValidatorsBalanceIncrease|${toFunctionSelector("IncorrectTotalModuleValidatorsBalanceIncrease(uint256,uint256)")}`,
+);
+// The controller reverts with the reason string "2" when the caller is not an approved sender
+const CALLER_IS_NOT_APPROVED_SENDER = /reason string '2'|execution reverted: 2(?!\d)/;
+
+const envelopeAbi = [
+  {
+    type: "tuple",
+    components: [
+      { name: "nonce", type: "uint256" },
+      { name: "origin", type: "address" },
+      { name: "destination", type: "address" },
+      { name: "originChainId", type: "uint256" },
+      { name: "destinationChainId", type: "uint256" },
+      { name: "message", type: "bytes" },
+    ],
+  },
+] as const;
+
+const transactionAbi = [
+  {
+    type: "tuple",
+    components: [
+      { name: "nonce", type: "uint256" },
+      { name: "encodedEnvelope", type: "bytes" },
+    ],
+  },
+] as const;
+
+/** An action that sets the confirmations required on BNB for Ethereum; the calldata carries the arguments only. */
+function confirmationsUpdate(requiredConfirmations: number) {
+  return {
+    target: BNB_CROSS_CHAIN_CONTROLLER,
+    value: 0n,
+    signature: UPDATE_CONFIRMATIONS_SIGNATURE,
+    calldata: encodeAbiParameters(
+      [
+        {
+          type: "tuple[]",
+          components: [
+            { name: "chainId", type: "uint256" },
+            { name: "requiredConfirmations", type: "uint8" },
+          ],
+        },
+      ],
+      [[{ chainId: ETHEREUM_CHAIN_ID, requiredConfirmations }]],
+    ),
+    withDelegatecall: false,
+  } as const;
+}
+
+type BnbAction = ReturnType<typeof confirmationsUpdate>;
+
+/** The message the BNB CrossChainExecutor queues as an action set of the single `action`. */
+function actionsSetMessage(action: BnbAction): Hex {
+  return encodeAbiParameters(
+    [
+      { name: "targets", type: "address[]" },
+      { name: "values", type: "uint256[]" },
+      { name: "signatures", type: "string[]" },
+      { name: "calldatas", type: "bytes[]" },
+      { name: "withDelegatecalls", type: "bool[]" },
+    ],
+    [[action.target], [action.value], [action.signature], [action.calldata], [action.withDelegatecall]],
+  );
+}
+
+/** The single action of the BNB action set and the message that carries it. */
+const BNB_ACTION = confirmationsUpdate(BNB_REQUIRED_CONFIRMATIONS);
+const BNB_MESSAGE = actionsSetMessage(BNB_ACTION);
+
+// A message the Agent could send after this vote, used to see how BNB treats a message under the new threshold.
+// Its action differs from the vote's, which `readBnbDelivery` recognises by content; it is queued inside a
+// snapshot and never executed.
+const BNB_LATER_ACTION = confirmationsUpdate(BNB_PREVIOUS_REQUIRED_CONFIRMATIONS);
+const BNB_LATER_MESSAGE = actionsSetMessage(BNB_LATER_ACTION);
+
+/** LayerZero type 3 options with a single `lzReceive` executor option of `gas` and no value. */
+function layerZeroReceiveOptions(gas: bigint): Hex {
+  return concat(["0x0003", "0x01", "0x0011", "0x01", numberToHex(gas, { size: 16 })]);
+}
+
+function bnbEnvelope(nonce: bigint, message: Hex = BNB_MESSAGE) {
+  const envelope = {
+    nonce,
+    origin: AGENT,
+    destination: BNB_CROSS_CHAIN_EXECUTOR,
+    originChainId: ETHEREUM_CHAIN_ID,
+    destinationChainId: BNB_CHAIN_ID,
+    message,
+  } as const;
+  const encoded = encodeAbiParameters(envelopeAbi, [envelope]);
+  return { envelope, encoded, id: keccak256(encoded) };
+}
+
+function bnbTransaction(nonce: bigint, encodedEnvelope: Hex) {
+  const encoded = encodeAbiParameters(transactionAbi, [{ nonce, encodedEnvelope }]);
+  return { encoded, id: keccak256(encoded) };
+}
+
+interface Observer {
+  address: Address;
+  kind: number;
+}
+
+async function readObservers(client: DevRpcClient): Promise<Observer[]> {
+  const length = await client.read(contracts.tokenRateNotifier, "observersLength", []);
+  const observers = await Promise.all(
+    Array.from({ length: Number(length) }, (_, index) =>
+      client.read(contracts.tokenRateNotifier, "observers", [BigInt(index)]),
+    ),
+  );
+  return observers.map(([address, kind]) => ({ address, kind }));
+}
+
+function isObserver(observers: Observer[], observer: Address): boolean {
+  return observers.some(({ address }) => isAddressEqual(address, observer));
+}
+
+async function hasLimitManagerRole(client: DevRpcClient, account: Address): Promise<boolean> {
+  return client.read(contracts.sanityCheckerRoles, "hasRole", [
+    CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
+    account,
+  ]);
+}
+
+// ---
+// Scenarios: what the changed settings do, beyond the state they leave
+// ---
+
+/** The logs of one rate push: the pusher's message to the Optimism TokenRateOracle through the L1 messenger. */
+function optimismRatePush() {
+  const { optimismMessenger, optimismPortal } = rateObservers;
+  return [
+    event(optimismPortal, "TransactionDeposited", [null, null, null, null]),
+    event(optimismMessenger, "SentMessage", [OPTIMISM_TOKEN_RATE_ORACLE, OP_STACK_TOKEN_RATE_PUSHER, null, null, null]),
+    event(optimismMessenger, "SentMessageExtension1", [OP_STACK_TOKEN_RATE_PUSHER, 0n]),
+  ];
+}
+
+/** The log of the observer that stays; a failed observer would leave the notifier's PushTokenRateFailed instead. */
+function revenueSourceNotified() {
+  return event(rateObservers.stakingRevenueSource, "RevenueAccumulatedInStEth", [null, null]);
+}
+
+/**
+ * Notifies TokenRateNotifier of a token rebase the way Accounting does at the end of an oracle report and returns
+ * the logs. The notification is rolled back. It covers the notifier and its observers; the report that leads to
+ * the call is not run.
+ */
+async function notifyOfTokenRebase(client: DevRpcClient): Promise<Log[]> {
+  assert.isTrue(
+    isAddressEqual(await client.read(contracts.tokenRateNotifier, "TOKEN_RATE_PROVIDER", []), ACCOUNTING),
+    "Accounting is not the token rate provider of TokenRateNotifier",
+  );
+  return client.withSnapshot(async () => {
+    const [totalShares, totalPooledEther, timestamp] = await Promise.all([
+      client.read(contracts.lido, "getTotalShares", []),
+      client.read(contracts.lido, "getTotalPooledEther", []),
+      client.getChainTime(),
+    ]);
+    await client.impersonate(ACCOUNTING, ETHER);
+    const receipt = await client.write(
+      contracts.tokenRateNotifier,
+      "handlePostTokenRebase",
+      [
+        BigInt(timestamp),
+        ONE_DAY,
+        totalShares,
+        totalPooledEther,
+        totalShares + REBASE_FEE_SHARES,
+        totalPooledEther + REBASE_REWARDS,
+        REBASE_FEE_SHARES,
+      ],
+      { from: ACCOUNTING },
+    );
+    await client.stopImpersonating(ACCOUNTING);
+    return receipt.logs;
+  });
+}
+
+/** Runs the checker's exited validators check, as the oracle report does, for a report covering one day. */
+async function checkExitedValidators(client: DevRpcClient, count: bigint) {
+  await client.read(contracts.sanityChecker, "checkExitedValidatorsCount", [count, ONE_DAY]);
+}
+
+/**
+ * Runs the checker's validator balances check, as the oracle report does, for a report covering one day in which
+ * `amount` moved from the largest staking module to the next one and nothing else changed: the same total, no
+ * deposits, nothing pending. The balances are the ones the last report stored.
+ */
+async function checkConsolidationAcrossModules(client: DevRpcClient, amount: bigint) {
+  // Until the first report after the migration the checker skips the modules' part of the check.
+  assert.isTrue(await client.read(contracts.sanityChecker, "isPostMigrationFirstReportDone", []));
+  const moduleIds = await client.read(contracts.stakingRouter, "getStakingModuleIds", []);
+  const balances = await Promise.all(
+    moduleIds.map(async (id) => {
+      const [validatorsBalanceGwei] = await client.read(contracts.stakingRouter, "getStakingModuleStateAccounting", [
+        id,
+      ]);
+      return validatorsBalanceGwei * GWEI;
+    }),
+  );
+  const [from, to] = balances
+    .map((_, index) => index)
+    .sort((a, b) => (balances[a] === balances[b] ? 0 : balances[a] > balances[b] ? -1 : 1));
+  // The checker counts the growth of a module only against a balance stored for it.
+  assert.isTrue(balances[from] >= amount && balances[to] > 0n, "Staking modules cannot stage the consolidation");
+  const total = balances.reduce((sum, balance) => sum + balance, 0n);
+  const reported = balances.map((balance, index) => {
+    return index === from ? balance - amount : index === to ? balance + amount : balance;
+  });
+  await client.read(contracts.sanityChecker, "checkModuleAndCLBalancesChangeRates", [
+    moduleIds,
+    reported,
+    total,
+    0n,
+    total,
+    0n,
+    0n,
+    ONE_DAY,
+  ]);
+}
+
+/** What the settings the proposal changes do before it is executed. */
+async function checkBehaviourBeforeProposal(client: DevRpcClient) {
+  // 1.1.1: a rebase notification pushes the rate to Optimism, within the report transaction.
+  const rebaseLogs = new LogCollector(await notifyOfTokenRebase(client));
+  rebaseLogs.assertEvents([...optimismRatePush(), revenueSourceNotified()]);
+  rebaseLogs.assertNothingLeft();
+
+  // 1.1.4: the checks of a report bind at the previous limit.
+  await checkExitedValidators(client, PREVIOUS_MAX_EXITED_VALIDATORS_PER_DAY);
+  await rejects(
+    checkExitedValidators(client, PREVIOUS_MAX_EXITED_VALIDATORS_PER_DAY + 1n),
+    EXITED_ETH_AMOUNT_PER_DAY_LIMIT_EXCEEDED,
+  );
+  for (const amount of [CONSOLIDATION_WITHIN_NEW_LIMIT_ONLY, CONSOLIDATION_ABOVE_NEW_LIMIT]) {
+    await rejects(checkConsolidationAcrossModules(client, amount), INCORRECT_TOTAL_MODULE_VALIDATORS_BALANCE_INCREASE);
+  }
+}
+
+/** What the settings the proposal changed do after it is executed; needs no before-state. */
+async function checkBehaviourAfterProposal(client: DevRpcClient) {
+  // 1.1.1: a rebase notification no longer reaches Optimism, and the remaining observer is still notified.
+  const rebaseLogs = new LogCollector(await notifyOfTokenRebase(client));
+  rebaseLogs.assertEvents([revenueSourceNotified()]);
+  rebaseLogs.assertNothingLeft();
+  // The rate now reaches Optimism by a push of its own, which anyone can send.
+  const pushLogs = new LogCollector(
+    await client.withSnapshot(async () => {
+      await client.impersonate(STRANGER, ETHER);
+      const receipt = await client.write(rateObservers.opStackTokenRatePusher, "pushTokenRate", [], {
+        from: STRANGER,
+      });
+      await client.stopImpersonating(STRANGER);
+      return receipt.logs;
+    }),
+  );
+  pushLogs.assertEvents(optimismRatePush());
+  pushLogs.assertNothingLeft();
+
+  // 1.1.4: the checks of a report bind at the new limit: what the previous one stopped passes, up to the new bound.
+  await checkExitedValidators(client, PREVIOUS_MAX_EXITED_VALIDATORS_PER_DAY + 1n);
+  await checkExitedValidators(client, MAX_EXITED_VALIDATORS_PER_DAY);
+  await rejects(
+    checkExitedValidators(client, MAX_EXITED_VALIDATORS_PER_DAY + 1n),
+    EXITED_ETH_AMOUNT_PER_DAY_LIMIT_EXCEEDED,
+  );
+  await checkConsolidationAcrossModules(client, CONSOLIDATION_WITHIN_NEW_LIMIT_ONLY);
+  await rejects(
+    checkConsolidationAcrossModules(client, CONSOLIDATION_ABOVE_NEW_LIMIT),
+    INCORRECT_TOTAL_MODULE_VALIDATORS_BALANCE_INCREASE,
+  );
+}
+
+/** The state before the Dual Governance proposal is executed. */
+async function checkStateBeforeProposal(client: DevRpcClient) {
+  assert.isTrue(
+    isObserver(await readObservers(client), OP_STACK_TOKEN_RATE_PUSHER),
+    "OpStackTokenRatePusher is not an observer of TokenRateNotifier",
+  );
+  const limits = await client.read(contracts.sanityChecker, "getOracleReportLimits", []);
+  assert.equal(limits.consolidationEthAmountPerDayLimit, PREVIOUS_CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT);
+  assert.isFalse(await hasLimitManagerRole(client, AGENT), "Agent holds the limit manager role before the proposal");
+}
+
+/**
+ * The state the executed proposal leaves on Ethereum; needs no before-state.
+ * Returns the id of the envelope with the BNB message, for the checks of its delivery.
+ */
+async function checkFinalState(client: DevRpcClient): Promise<{ bnbEnvelopeId: Hex }> {
+  assert.isFalse(
+    isObserver(await readObservers(client), OP_STACK_TOKEN_RATE_PUSHER),
+    "OpStackTokenRatePusher is still an observer of TokenRateNotifier",
+  );
+  await rejects(
+    client.simulate(contracts.tokenRateNotifier, "removeObserver", [OP_STACK_TOKEN_RATE_PUSHER], { from: AGENT }),
+    NO_OBSERVER_TO_REMOVE,
+  );
+
+  // The envelope id depends on its nonce, so the registered envelope is looked up among the issued nonces.
+  const envelopeNonce = await client.read(contracts.crossChainController, "getCurrentEnvelopeNonce", []);
+  const envelopeIds = Array.from({ length: Number(envelopeNonce) }, (_, nonce) => bnbEnvelope(BigInt(nonce)).id);
+  const registered = await Promise.all(
+    envelopeIds.map((id) => client.read(contracts.crossChainController, "isEnvelopeRegistered", [id])),
+  );
+  const registeredIds = envelopeIds.filter((_, index) => registered[index]);
+  assert.lengthOf(registeredIds, 1, "Expected exactly one registered envelope with the BNB confirmations message");
+
+  const limits = await client.read(contracts.sanityChecker, "getOracleReportLimits", []);
+  assert.equal(limits.consolidationEthAmountPerDayLimit, CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT);
+  assert.isFalse(await hasLimitManagerRole(client, AGENT), "Agent still holds the limit manager role");
+  assert.equal(
+    await client.read(contracts.sanityChecker, "getRoleMemberCount", [
+      CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
+    ]),
+    0n,
+    "The limit manager role has holders",
+  );
+  // The role was temporary: neither the Agent nor anyone else can move the limit afterwards.
+  for (const caller of [AGENT, STRANGER] as const) {
+    await rejects(
+      client.simulate(
+        contracts.sanityChecker,
+        "setConsolidationEthAmountPerDayLimit",
+        [PREVIOUS_CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT],
+        { from: caller },
+      ),
+      new RegExp(
+        `AccessControl: account ${caller.toLowerCase()} is missing role ${CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE}`,
+      ),
+    );
+  }
+
+  await checkBehaviourAfterProposal(client);
+  return { bnbEnvelopeId: registeredIds[0] };
+}
+
+// ---
+// BNB: what the forwarded message does after the bridges deliver it
+// ---
+
+// IExecutorBase.ActionsSetState and ICrossChainReceiver.EnvelopeState
+const ACTIONS_SET_STATE = { Queued: 0, Executed: 1, Canceled: 2, Expired: 3 } as const;
+const ENVELOPE_STATE = { None: 0, Confirmed: 1, Delivered: 2 } as const;
+
+interface ForwardedTransaction {
+  transactionId: Hex;
+  envelopeId: Hex;
+  encodedTransaction: Hex;
+  /** The BNB adapter each Ethereum forwarder addressed, in the forwarding order. */
+  destinationAdapters: Address[];
+}
+
+/**
+ * The transaction the Ethereum controller handed to every BNB adapter, read from the proposal receipt.
+ * The BNB check delivers these emitted bytes, not a copy rebuilt from the description: rebuilt bytes would
+ * only test the description against itself.
+ */
+function readForwardedTransaction(receipt: TransactionReceipt): ForwardedTransaction {
+  const forwarded = parseEventLogs({
+    abi: CrossChainController_ABI,
+    eventName: "TransactionForwardingAttempted",
+    logs: receipt.logs,
+  }).filter(({ address, args }) => {
+    return isAddressEqual(address, ETHEREUM_CROSS_CHAIN_CONTROLLER) && args.destinationChainId === BNB_CHAIN_ID;
+  });
+  assert.lengthOf(forwarded, BNB_BRIDGE_ADAPTERS_COUNT, "Forwarding attempts to BNB");
+  const [{ args }] = forwarded;
+  for (const { args: other } of forwarded) {
+    assert.equal(other.encodedTransaction, args.encodedTransaction, "Every BNB adapter got the same transaction");
+  }
+  return {
+    transactionId: args.transactionId,
+    envelopeId: args.envelopeId,
+    encodedTransaction: args.encodedTransaction,
+    destinationAdapters: forwarded.map(({ args: { destinationBridgeAdapter } }) => destinationBridgeAdapter),
+  };
+}
+
+/**
+ * Delivers the forwarded transaction on a BNB fork, as each receiver adapter would after its bridge relays it,
+ * and executes the queued action set. Covers the BNB controller and executor; the bridges are assumed to relay
+ * the bytes unchanged and are not simulated.
+ */
+async function checkBnbDeliveryOnFork(forwarded: ForwardedTransaction, notChecked: ReportNotChecked) {
+  await withL2Fork("bnb", "BNB delivery and execution of the confirmations update", notChecked, (client) =>
+    deliverAndExecuteOnBnb(client, forwarded),
+  );
+}
+
+async function deliverAndExecuteOnBnb(
+  client: DevRpcClient<L2NetworkName>,
+  { transactionId, envelopeId, encodedTransaction, destinationAdapters }: ForwardedTransaction,
+) {
+  const { crossChainController, crossChainExecutor } = bnbContracts;
+  const receivers = await client.read(crossChainController, "getReceiverBridgeAdaptersByChain", [ETHEREUM_CHAIN_ID]);
+  // A bridge delivers to the adapter its Ethereum forwarder addresses, and the BNB controller counts a confirmation
+  // only from its own receiver adapters. Unless the two sets are the same, the fork would confirm from adapters
+  // the real bridges never reach. The transaction is then delivered from the addressed adapters.
+  assert.sameMembers(
+    destinationAdapters.map((adapter) => adapter.toLowerCase()),
+    receivers.map((adapter) => adapter.toLowerCase()),
+    "The BNB adapters the Ethereum forwarders address are not the BNB controller's receiver adapters for Ethereum",
+  );
+  const configBefore = await client.read(crossChainController, "getConfigurationByChain", [ETHEREUM_CHAIN_ID]);
+  assert.equal(configBefore.requiredConfirmation, BNB_PREVIOUS_REQUIRED_CONFIRMATIONS);
+  const actionsSetId = await client.read(crossChainExecutor, "getActionsSetCount", []);
+  // The fork reads the delivery status the way the live check does, at each of its stages.
+  assert.deepEqual(await readBnbDelivery(client, envelopeId), { status: "not delivered" });
+
+  for (const [index, adapter] of destinationAdapters.entries()) {
+    const confirmations = index + 1;
+    const receipt = await receiveOnBnb(client, adapter, encodedTransaction);
+
+    const expectedEvents = [
+      event(crossChainController, "TransactionReceived", [
+        transactionId,
+        envelopeId,
+        ETHEREUM_CHAIN_ID,
+        null,
+        adapter,
+        confirmations,
+      ]),
+    ];
+    // The threshold the message lowers still applies to the message itself.
+    const delivers = confirmations === BNB_PREVIOUS_REQUIRED_CONFIRMATIONS;
+    if (delivers) {
+      expectedEvents.push(
+        event(crossChainExecutor, "MessageReceived", [AGENT, ETHEREUM_CHAIN_ID, BNB_MESSAGE]),
+        event(crossChainExecutor, "ActionsSetQueued", [
+          actionsSetId,
+          [BNB_ACTION.target],
+          [BNB_ACTION.value],
+          [BNB_ACTION.signature],
+          [BNB_ACTION.calldata],
+          [BNB_ACTION.withDelegatecall],
+          null,
+        ]),
+        // the controller catches a failed delivery and reports it here instead of reverting
+        event(crossChainController, "EnvelopeDeliveryAttempted", [envelopeId, null, true]),
+      );
+      // A bridge runs its adapter's receive logic and this controller call within BNB_MESSAGE_GAS_LIMIT. The
+      // adapter's part is not executed here, so the check keeps BNB_ADAPTER_GAS_RESERVE free for it. It asks
+      // only that the limit is enough, not for a safety factor on top. The measured gas also counts the cost
+      // of a top-level transaction (about 30,000), which a bridge does not pay within the limit.
+      assert.isTrue(
+        receipt.gasUsed + BNB_ADAPTER_GAS_RESERVE <= BNB_MESSAGE_GAS_LIMIT,
+        `Delivery used ${receipt.gasUsed} gas, which leaves less than ${BNB_ADAPTER_GAS_RESERVE} of the ` +
+          `${BNB_MESSAGE_GAS_LIMIT} gas limit for the adapter`,
+      );
+    }
+    const logs = new LogCollector(receipt.logs);
+    logs.assertEvents(expectedEvents);
+    logs.assertNothingLeft();
+
+    assert.equal(
+      await client.read(crossChainController, "getEnvelopeState", [envelopeId]),
+      confirmations < BNB_PREVIOUS_REQUIRED_CONFIRMATIONS ? ENVELOPE_STATE.None : ENVELOPE_STATE.Delivered,
+      `Envelope state after ${confirmations} confirmations`,
+    );
+    assert.equal(
+      await client.read(crossChainExecutor, "getActionsSetCount", []),
+      confirmations < BNB_PREVIOUS_REQUIRED_CONFIRMATIONS ? actionsSetId : actionsSetId + 1n,
+      `Action sets after ${confirmations} confirmations`,
+    );
+  }
+
+  assert.deepInclude(await readBnbDelivery(client, envelopeId), { status: "queued", actionsSetId });
+  const { executionTime } = await client.read(crossChainExecutor, "getActionsSetById", [actionsSetId]);
+  if (executionTime > BigInt(await client.getChainTime())) {
+    await client.setTime(executionTime);
+  }
+  // Anyone can execute a queued action set.
+  await client.impersonate(STRANGER, 10n ** 18n);
+  const receipt = await client.write(crossChainExecutor, "execute", [actionsSetId], { from: STRANGER });
+  await client.stopImpersonating(STRANGER);
+  const logs = new LogCollector(receipt.logs);
+  logs.assertEvents([
+    event(crossChainController, "ConfirmationsUpdated", [BNB_REQUIRED_CONFIRMATIONS, ETHEREUM_CHAIN_ID]),
+    event(crossChainExecutor, "ActionsSetExecuted", [actionsSetId, STRANGER, null]),
+  ]);
+  logs.assertNothingLeft();
+
+  assert.deepEqual(await readBnbDelivery(client, envelopeId), { status: "executed", actionsSetId });
+  assert.deepEqual(await client.read(crossChainController, "getConfigurationByChain", [ETHEREUM_CHAIN_ID]), {
+    ...configBefore,
+    requiredConfirmation: BNB_REQUIRED_CONFIRMATIONS,
+  });
+  assert.deepEqual(
+    await client.read(crossChainController, "getReceiverBridgeAdaptersByChain", [ETHEREUM_CHAIN_ID]),
+    receivers,
+    "BNB receiver adapters changed",
+  );
+
+  await checkDeliveryByTwoConfirmations(client, destinationAdapters, encodedTransaction);
+}
+
+/** Hands the transaction to the BNB controller as the receiver `adapter` does once its bridge has relayed it. */
+async function receiveOnBnb(client: DevRpcClient<L2NetworkName>, adapter: Address, encodedTransaction: Hex) {
+  await client.impersonate(adapter, ETHER);
+  const receipt = await client.write(
+    bnbContracts.crossChainController,
+    "receiveCrossChainMessage",
+    [encodedTransaction, ETHEREUM_CHAIN_ID],
+    { from: adapter },
+  );
+  await client.stopImpersonating(adapter);
+  return receipt;
+}
+
+/**
+ * What the lowered threshold does to the next message from Ethereum: any two of the adapters deliver it, one
+ * adapter does not, and the adapters that come later change nothing. Each case is rolled back.
+ */
+async function checkDeliveryByTwoConfirmations(
+  client: DevRpcClient<L2NetworkName>,
+  adapters: Address[],
+  voteTransaction: Hex,
+) {
+  const { crossChainController, crossChainExecutor } = bnbContracts;
+  // The later message takes the nonces that follow the vote's transaction and envelope.
+  const [{ nonce: transactionNonce, encodedEnvelope }] = decodeAbiParameters(transactionAbi, voteTransaction);
+  const [{ nonce: envelopeNonce }] = decodeAbiParameters(envelopeAbi, encodedEnvelope);
+  const envelope = bnbEnvelope(envelopeNonce + 1n, BNB_LATER_MESSAGE);
+  const transaction = bnbTransaction(transactionNonce + 1n, envelope.encoded);
+  const actionsSetId = await client.read(crossChainExecutor, "getActionsSetCount", []);
+
+  const received = (adapter: Address, confirmations: number) =>
+    event(crossChainController, "TransactionReceived", [
+      transaction.id,
+      envelope.id,
+      ETHEREUM_CHAIN_ID,
+      null,
+      adapter,
+      confirmations,
+    ]);
+  const assertDelivery = async (delivered: boolean, stage: string) => {
+    assert.equal(
+      await client.read(crossChainController, "getEnvelopeState", [envelope.id]),
+      delivered ? ENVELOPE_STATE.Delivered : ENVELOPE_STATE.None,
+      `Envelope state ${stage}`,
+    );
+    assert.equal(
+      await client.read(crossChainExecutor, "getActionsSetCount", []),
+      delivered ? actionsSetId + 1n : actionsSetId,
+      `Action sets ${stage}`,
+    );
+  };
+  const receive = async (adapter: Address, expectedEvents: ReturnType<typeof event>[]) => {
+    const logs = new LogCollector((await receiveOnBnb(client, adapter, transaction.encoded)).logs);
+    logs.assertEvents(expectedEvents);
+    logs.assertNothingLeft();
+  };
+
+  const pairs = adapters.flatMap((first, index) => adapters.slice(index + 1).map((second) => [first, second] as const));
+  assert.lengthOf(pairs, 6, "Pairs of the BNB adapters");
+  for (const [pairIndex, [first, second]] of pairs.entries()) {
+    await client.withSnapshot(async () => {
+      const pair = `adapters ${first} and ${second}`;
+      await assertDelivery(false, `before ${pair}`);
+
+      await receive(first, [received(first, 1)]);
+      await assertDelivery(false, `after the first of ${pair}`);
+      if (pairIndex === 0) {
+        // A confirmation counts once for an adapter: its repeat logs nothing and delivers nothing.
+        await receive(first, []);
+        await assertDelivery(false, `after the repeat by the first of ${pair}`);
+      }
+
+      await receive(second, [
+        received(second, BNB_REQUIRED_CONFIRMATIONS),
+        event(crossChainExecutor, "MessageReceived", [AGENT, ETHEREUM_CHAIN_ID, BNB_LATER_MESSAGE]),
+        event(crossChainExecutor, "ActionsSetQueued", [
+          actionsSetId,
+          [BNB_LATER_ACTION.target],
+          [BNB_LATER_ACTION.value],
+          [BNB_LATER_ACTION.signature],
+          [BNB_LATER_ACTION.calldata],
+          [BNB_LATER_ACTION.withDelegatecall],
+          null,
+        ]),
+        event(crossChainController, "EnvelopeDeliveryAttempted", [envelope.id, null, true]),
+      ]);
+      await assertDelivery(true, `after ${pair}`);
+
+      if (pairIndex === 0) {
+        // The adapters that come after the delivery are counted and queue nothing more.
+        const late = adapters.filter((adapter) => adapter !== first && adapter !== second);
+        for (const [lateIndex, adapter] of late.entries()) {
+          await receive(adapter, [received(adapter, BNB_REQUIRED_CONFIRMATIONS + 1 + lateIndex)]);
+          await assertDelivery(true, `after late adapter ${adapter}`);
+        }
+      }
+    });
+  }
+}
+
+type BnbDelivery =
+  | { status: "not delivered" }
+  | { status: "queued"; actionsSetId: bigint; executableUntil: bigint }
+  | { status: "executed"; actionsSetId: bigint };
+
+/**
+ * Where the delivery of the envelope stands on BNB. Fails for a failed delivery, for an expired or cancelled
+ * action set and for an executed one that left another confirmations threshold.
+ */
+async function readBnbDelivery(client: RpcClient<L2NetworkName>, envelopeId: Hex): Promise<BnbDelivery> {
+  const { crossChainController, crossChainExecutor } = bnbContracts;
+  const envelopeState = await client.read(crossChainController, "getEnvelopeState", [envelopeId]);
+  if (envelopeState === ENVELOPE_STATE.None) {
+    return { status: "not delivered" };
+  }
+  // The controller catches a failed delivery and leaves the envelope confirmed, which queues nothing.
+  assert.equal(
+    envelopeState,
+    ENVELOPE_STATE.Delivered,
+    `The BNB delivery of envelope ${envelopeId} failed; anyone can retry it with deliverEnvelope`,
+  );
+
+  // The executor does not record which envelope queued an action set, so the set is recognised by its content.
+  // A second set with the same content would make that ambiguous and fails the check.
+  const count = await client.read(crossChainExecutor, "getActionsSetCount", []);
+  const actionsSetIds = Array.from({ length: Number(count) }, (_, id) => BigInt(id));
+  const actionsSets = await Promise.all(
+    actionsSetIds.map((id) => client.read(crossChainExecutor, "getActionsSetById", [id])),
+  );
+  const matching = actionsSetIds.filter((id) => isConfirmationsUpdate(actionsSets[Number(id)]));
+  assert.lengthOf(matching, 1, "BNB action sets with the confirmations update of the delivered envelope");
+  const [actionsSetId] = matching;
+
+  const state = await client.read(crossChainExecutor, "getCurrentState", [actionsSetId]);
+  if (state === ACTIONS_SET_STATE.Queued) {
+    const gracePeriod = await client.read(crossChainExecutor, "getGracePeriod", []);
+    return {
+      status: "queued",
+      actionsSetId,
+      executableUntil: actionsSets[Number(actionsSetId)].executionTime + gracePeriod,
+    };
+  }
+  assert.equal(state, ACTIONS_SET_STATE.Executed, `BNB action set ${actionsSetId} is expired or cancelled`);
+  const config = await client.read(crossChainController, "getConfigurationByChain", [ETHEREUM_CHAIN_ID]);
+  assert.equal(config.requiredConfirmation, BNB_REQUIRED_CONFIRMATIONS);
+  return { status: "executed", actionsSetId };
+}
+
+/**
+ * The live BNB chain after the vote is enacted, followed by the envelope the Ethereum controller registered.
+ * Delivery is asynchronous: until the message is delivered and its action set executed, BNB has no final state
+ * to check, and the check is reported as not run.
+ */
+async function checkBnbLiveState(envelopeId: Hex, notChecked: ReportNotChecked) {
+  const check = "the confirmations update on the live BNB chain";
+  const client = await connectL2("bnb", check, notChecked);
+  if (client === null) {
+    return;
+  }
+  const delivery = await readBnbDelivery(client, envelopeId);
+  if (delivery.status === "not delivered") {
+    notChecked(check, "The message is not delivered to BNB yet: rerun once the bridges have delivered it.");
+  }
+  if (delivery.status === "queued") {
+    const until = new Date(Number(delivery.executableUntil) * 1000).toISOString();
+    notChecked(
+      check,
+      `Action set ${delivery.actionsSetId} is queued and anyone can execute it until ${until}: rerun once it is executed.`,
+    );
+  }
+}
+
+interface ActionsSet {
+  targets: readonly Address[];
+  values: readonly bigint[];
+  signatures: readonly string[];
+  calldatas: readonly Hex[];
+  withDelegatecalls: readonly boolean[];
+}
+
+function isConfirmationsUpdate(actionsSet: ActionsSet): boolean {
+  return (
+    actionsSet.targets.length === 1 &&
+    isAddressEqual(actionsSet.targets[0], BNB_ACTION.target) &&
+    actionsSet.values[0] === BNB_ACTION.value &&
+    actionsSet.signatures[0] === BNB_ACTION.signature &&
+    actionsSet.calldatas[0].toLowerCase() === BNB_ACTION.calldata.toLowerCase() &&
+    actionsSet.withDelegatecalls[0] === BNB_ACTION.withDelegatecall
+  );
+}
+
+const DEPLOYED_OMNIBUS_ADDRESS = "0x59780a4Ccb38E2b2a5A2E96C1A67A5832B276359";
+
+export default Omnibus.create({
+  deployment: {
+    omnibus: Omnibus.deployedContract(DEPLOYED_OMNIBUS_ADDRESS),
+  },
+
+  network: "mainnet",
+  upgrade: false,
+
+  voteId: undefined,
+
+  testVote: async ({ client, deployment, passOmnibus }) => {
+    // The executor resolves the selector from the signature string, which no compiler checks.
+    assert.equal(
+      toFunctionSelector(UPDATE_CONFIRMATIONS_SIGNATURE),
+      toFunctionSelector(getAbiItem({ abi: CrossChainController_ABI, name: "updateConfirmations" })),
+    );
+    assert.equal(
+      await client.read(contracts.sanityChecker, "CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE", []),
+      CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
+    );
+    await checkStateBeforeProposal(client);
+
+    const { voteEvents, voteId } = await passOmnibus();
+    voteEvents.item(ITEM_TITLE);
+    assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
+
+    // The vote only submits the proposal.
+    await checkStateBeforeProposal(client);
+  },
+
+  testProposal: async ({ client, passProposals, notChecked }) => {
+    await checkStateBeforeProposal(client);
+    const [observersBefore, limitsBefore, envelopeNonceBefore, transactionNonceBefore, bnbAdapters] = await Promise.all(
+      [
+        readObservers(client),
+        client.read(contracts.sanityChecker, "getOracleReportLimits", []),
+        client.read(contracts.crossChainController, "getCurrentEnvelopeNonce", []),
+        client.read(contracts.crossChainController, "getCurrentTransactionNonce", []),
+        client.read(contracts.crossChainController, "getForwarderBridgeAdaptersByChain", [BNB_CHAIN_ID]),
+      ],
+    );
+    // The description does not give the observer kind the notifier logs; it is read before the removal.
+    const pusherBefore = observersBefore.find(({ address }) => isAddressEqual(address, OP_STACK_TOKEN_RATE_PUSHER));
+    assert.isDefined(pusherBefore, "OpStackTokenRatePusher is not an observer of TokenRateNotifier");
+    assert.isTrue(await client.read(contracts.crossChainController, "isSenderApproved", [AGENT]));
+    assert.isFalse(await client.read(contracts.crossChainController, "isSenderApproved", [STRANGER]));
+    assert.equal(bnbAdapters.length, BNB_BRIDGE_ADAPTERS_COUNT, "BNB bridge adapters count");
+    // Only an approved sender can forward a message, so the call has to go through the Agent.
+    await rejects(
+      client.simulate(
+        contracts.crossChainController,
+        "forwardMessage",
+        [BNB_CHAIN_ID, BNB_CROSS_CHAIN_EXECUTOR, BNB_MESSAGE_GAS_LIMIT, BNB_MESSAGE],
+        { from: STRANGER },
+      ),
+      CALLER_IS_NOT_APPROVED_SENDER,
+    );
+
+    await checkBehaviourBeforeProposal(client);
+
+    const envelope = bnbEnvelope(envelopeNonceBefore);
+    const transaction = bnbTransaction(transactionNonceBefore, envelope.encoded);
+    const forwardingAttempted = (adapter: (typeof bnbAdapters)[number]) =>
+      event(contracts.crossChainController, "TransactionForwardingAttempted", [
+        transaction.id,
+        envelope.id,
+        transaction.encoded,
+        BNB_CHAIN_ID,
+        adapter.currentChainBridgeAdapter,
+        adapter.destinationBridgeAdapter,
+        true,
+        null,
+      ]);
+    const [ccipAdapter, layerZeroAdapter, hyperlaneAdapter, wormholeAdapter] = bnbAdapters;
+
+    const {
+      proposalEvents: [proposal],
+      executeReceipts: [proposalReceipt],
+    } = await passProposals();
+    proposal.call(0, [
+      [event(contracts.tokenRateNotifier, "ObserverRemoved", [OP_STACK_TOKEN_RATE_PUSHER, pusherBefore.kind])],
+      [
+        event(contracts.crossChainController, "EnvelopeRegistered", [envelope.id, envelope.envelope]),
+        event(bridgeProviders.link, "Transfer", [ETHEREUM_CROSS_CHAIN_CONTROLLER, CCIP_ON_RAMP, null]),
+        event(bridgeProviders.link, "Transfer", [CCIP_ON_RAMP, null, null]),
+        event(bridgeProviders.ccipOnRamp, "CCIPMessageSent", [
+          null,
+          ETHEREUM_CROSS_CHAIN_CONTROLLER,
+          null,
+          LINK_TOKEN,
+          null,
+          null,
+          null,
+          null,
+        ]),
+        forwardingAttempted(ccipAdapter),
+        event(bridgeProviders.layerZeroSendLibrary, "ExecutorFeePaid", [null, null]),
+        event(bridgeProviders.layerZeroSendLibrary, "DVNFeePaid", [null, null, null]),
+        // the controller events do not carry the gas limit; the LayerZero options do
+        event(bridgeProviders.layerZeroEndpoint, "PacketSent", [
+          null,
+          layerZeroReceiveOptions(BNB_MESSAGE_GAS_LIMIT),
+          LAYER_ZERO_SEND_LIBRARY,
+        ]),
+        forwardingAttempted(layerZeroAdapter),
+        event(bridgeProviders.hyperlaneMailbox, "Dispatch", [
+          ETHEREUM_CROSS_CHAIN_CONTROLLER,
+          Number(BNB_CHAIN_ID),
+          null,
+          null,
+        ]),
+        event(bridgeProviders.hyperlaneMailbox, "DispatchId", [null]),
+        event(bridgeProviders.hyperlaneMerkleTreeHook, "InsertedIntoTree", [null, null]),
+        event(bridgeProviders.hyperlaneGasPaymaster, "GasPayment", [null, Number(BNB_CHAIN_ID), null, null]),
+        forwardingAttempted(hyperlaneAdapter),
+        event(bridgeProviders.wormholeCore, "LogMessagePublished", [WORMHOLE_RELAYER, null, null, null, null]),
+        event(bridgeProviders.wormholeRelayer, "SendEvent", [null, null, null]),
+        forwardingAttempted(wormholeAdapter),
+      ],
+      ev.accessControl.roleGranted(contracts.sanityChecker, {
+        role: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
+        to: AGENT,
+        sender: AGENT,
+      }),
+      [
+        event(contracts.sanityChecker, "ConsolidationEthAmountPerDayLimitSet", [
+          CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT,
+        ]),
+      ],
+      ev.accessControl.roleRevoked(contracts.sanityChecker, {
+        role: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
+        from: AGENT,
+        sender: AGENT,
+      }),
+    ]);
+
+    // Only the pusher left the observers.
+    assert.deepEqual(
+      await readObservers(client),
+      observersBefore.filter(({ address }) => !isAddressEqual(address, OP_STACK_TOKEN_RATE_PUSHER)),
+    );
+
+    assert.equal(
+      await client.read(contracts.crossChainController, "getCurrentEnvelopeNonce", []),
+      envelopeNonceBefore + 1n,
+    );
+    assert.equal(
+      await client.read(contracts.crossChainController, "getCurrentTransactionNonce", []),
+      transactionNonceBefore + 1n,
+    );
+    assert.isTrue(await client.read(contracts.crossChainController, "isEnvelopeRegistered", [envelope.id]));
+    assert.isTrue(await client.read(contracts.crossChainController, "isTransactionForwarded", [transaction.id]));
+
+    // Only the consolidation limit changed among the sanity checker limits.
+    assert.deepEqual(await client.read(contracts.sanityChecker, "getOracleReportLimits", []), {
+      ...limitsBefore,
+      consolidationEthAmountPerDayLimit: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT,
+    });
+
+    await checkFinalState(client);
+
+    await checkBnbDeliveryOnFork(readForwardedTransaction(proposalReceipt), notChecked);
+  },
+
+  testFinalState: async ({ client, stage, notChecked }) => {
+    const { bnbEnvelopeId } = await checkFinalState(client);
+    // Until the vote is enacted its message exists on the fork only, where testProposal delivers it.
+    if (stage === "executed") {
+      await checkBnbLiveState(bnbEnvelopeId, notChecked);
+    }
+  },
+});

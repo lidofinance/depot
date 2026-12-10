@@ -23,7 +23,7 @@ const configurations = {
       maxEffectiveBalanceWeightWCType02: 2048n,
       maxBalanceExitRequestedPerReportInEth: 19200n,
       externalPendingBalanceCapEth: 300n,
-      consolidationEthAmountPerDayLimit: 93375n,
+      consolidationEthAmountPerDayLimit: 148275n,
       exitedValidatorEthAmountLimit: 32n,
       maxCLBalanceDecreaseBP: 360n,
     },

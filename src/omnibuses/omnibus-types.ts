@@ -70,10 +70,20 @@ export interface PassProposalResult {
   proposalEvents: ProposalEvents[];
 }
 
+/** Reports a check that could not run: what it checks and what it takes to run it. */
+export type ReportNotChecked = (check: string, remedy: string) => void;
+
 export interface TestFnCommonCtx<$DeployedContracts extends Record<string, Contract>> {
   client: DevRpcClient;
   checks: BoundChecks;
   deployment: $DeployedContracts;
+  /** Where the vote is on chain. What it did outside the fork, as on another chain, exists only when "executed". */
+  stage: VoteStage;
+  /**
+   * For a check the function cannot run, for example without an optional RPC URL. The run lists the check as
+   * NOT CHECKED in its summary and does not end with its "all passed" line: a check that did not run is not a pass.
+   */
+  notChecked: ReportNotChecked;
 }
 
 export interface TestVoteFnCtx<
