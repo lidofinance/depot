@@ -447,6 +447,7 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
                             ITimeConstraints.checkTimeWithinDayTimeAndEmit, (TIME_WINDOW_FROM, TIME_WINDOW_TO)
                         )
                     )
-            ).getCalls();
+            )
+            .getCalls();
     }
 }
