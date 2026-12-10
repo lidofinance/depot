@@ -1,6 +1,7 @@
 import { assert } from "chai";
 import { rejects } from "node:assert/strict";
 import { encodeErrorResult, keccak256, parseAbi, toHex, zeroHash } from "viem";
+import { ConsolidationGatewayGloas_ABI } from "@/abi/ConsolidationGatewayGloas.abi";
 import { LidoLocator_ABI } from "@/abi/LidoLocator.abi";
 import { OssifiableProxy_ABI } from "@/abi/OssifiableProxy.abi";
 import { contract, type Contract } from "@/src/contracts";
@@ -67,11 +68,12 @@ const configurations = {
     committee: "0x2570e0b22AD904501dfB0d49575991ACB801dD91",
     easyTrackExecutor: "0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977",
     batchSize: 200n,
+    limitManagerRole: "EXIT_LIMIT_MANAGER_ROLE",
   },
   hoodi: {
-    gateway: "0xC9991Bb865d025364BCbBd99f36e85889Fb68e69",
+    gateway: "0x5e0177993d9C11bA62771711e676289d0E9c9E82",
     bus: "0xe09fBcE63826468867eE66Eda491E444829E022A",
-    busImplementation: "0x2908c4B32548D8799fDc601C1a75E7d5C2FbC556",
+    busImplementation: "0xb88fA57065c6e5896C5D75c90E0E937d7e4B9D44",
     migrator: "0x747d357F5b6410B80Eb63406FaC5E2A91131B4f8",
     migratorImplementation: "0x8BF11ead77fFe142AB27BE486Bc5aB22D9baF520",
     publishers: ["0x747d357F5b6410B80Eb63406FaC5E2A91131B4f8", "0xc8a7F4917cA03FDCD24a5E11A48Ab448318976e7"],
@@ -83,6 +85,10 @@ const configurations = {
     committee: "0x84DffcfB232594975C608DE92544Ff239a24c9E9",
     easyTrackExecutor: "0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E",
     batchSize: 200n,
+    limitManagerRole: "CONSOLIDATION_LIMIT_MANAGER_ROLE",
+    gloasSlot: 4_595_712n,
+    validatorsGIndex: 358n,
+    validatorsGIndexPreGloas: 75n,
   },
 } as const;
 const mainnetCuratedV2Migrator = {
@@ -124,6 +130,9 @@ describe("Consolidation acceptance", function () {
 
   describe("gateway", function () {
     it("has the expected locator wiring and immutable beacon parameters", async function () {
+      if ("gloasSlot" in expected) {
+        this.skip();
+      }
       assert.equal(
         (await client.read(contract(LidoLocator_ABI, expected.locator), "consolidationGateway")).toLowerCase(),
         gateway.address.toLowerCase(),
@@ -132,6 +141,25 @@ describe("Consolidation acceptance", function () {
       assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_PREV"), firstValidator, "previous validator gindex");
       assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_CURR"), firstValidator, "current validator gindex");
       assert.equal(await client.read(gateway, "PIVOT_SLOT"), 0n, "pivot slot");
+    });
+
+    it("has the expected locator wiring and Gloas immutable beacon parameters", async function () {
+      if (!("gloasSlot" in expected)) {
+        this.skip();
+      }
+      assert.equal(
+        (await client.read(contract(LidoLocator_ABI, expected.locator), "consolidationGateway")).toLowerCase(),
+        gateway.address.toLowerCase(),
+        "locator consolidation gateway",
+      );
+      const gloasGateway = contract(ConsolidationGatewayGloas_ABI, expected.gateway);
+      assert.equal(await client.read(gloasGateway, "GLOAS_SLOT"), expected.gloasSlot, "gloas slot");
+      assert.equal(
+        await client.read(gloasGateway, "GI_VALIDATORS_PRE_GLOAS"),
+        expected.validatorsGIndexPreGloas,
+        "validators gindex before gloas",
+      );
+      assert.equal(await client.read(gloasGateway, "GI_VALIDATORS"), expected.validatorsGIndex, "validators gindex");
     });
 
     it("has the expected request limits and is resumed", async function () {
@@ -152,7 +180,7 @@ describe("Consolidation acceptance", function () {
         ["PAUSE_ROLE", [expected.circuitBreaker, expected.resealManager]],
         ["RESUME_ROLE", [expected.resealManager]],
         ["ADD_CONSOLIDATION_REQUEST_ROLE", [expected.bus]],
-        ["EXIT_LIMIT_MANAGER_ROLE", []],
+        [expected.limitManagerRole, []],
       ] as const) {
         const role = name === "DEFAULT_ADMIN_ROLE" ? zeroHash : keccak256(toHex(name));
         assert.equal(await client.read(gateway, "getRoleMemberCount", [role]), BigInt(members.length), `${name} count`);
@@ -176,7 +204,7 @@ describe("Consolidation acceptance", function () {
       await rejects(client.simulate(gateway, "resume", [], { from: stranger }), unauthorized("RESUME_ROLE"));
       await rejects(
         client.simulate(gateway, "setConsolidationRequestLimit", [1n, 1n, 1n], { from: stranger }),
-        unauthorized("EXIT_LIMIT_MANAGER_ROLE"),
+        unauthorized(expected.limitManagerRole),
       );
     });
   });

@@ -4,6 +4,7 @@ import { encodeErrorResult, keccak256, toHex, zeroHash } from "viem";
 import { LidoLocator_ABI } from "@/abi/LidoLocator.abi";
 import { OssifiableProxy_ABI } from "@/abi/OssifiableProxy.abi";
 import { TopUpGateway_ABI } from "@/abi/TopUpGateway.abi";
+import { TopUpGatewayGloas_ABI } from "@/abi/TopUpGatewayGloas.abi";
 import { contract, type Contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { isRevertedWith } from "@/test/protocol/helpers/reverts";
@@ -23,13 +24,16 @@ const configurations = {
   },
   hoodi: {
     gateway: "0x10DBEb3367876826d00D21718D1d893e0fbD2956",
-    implementation: "0x8621D8a402fdf2a131E38e16ac50f4C97660Fc2b",
+    implementation: "0xABa0cd4f6C83B7EE40D8e4Fd1C078C7292cF42bD",
     agent: "0x0534aA41907c9631fae990960bCC72d75fA7cfeD",
     locator: "0xe2EF9536DAAAEBFf5b1c130957AB3E80056b06D8",
     circuitBreaker: "0x44a5789dFeDa59cD176Ab5709ec2F4829dE4d555",
     resealManager: "0x05172CbCDb7307228F781436b327679e4DAE166B",
     depositor: "0x25636798f6E716b2e6b7dEA8ED52a45271768D7A",
     minBlockDistance: 75n,
+    gloasSlot: 4_595_712n,
+    validatorsGIndex: 358n,
+    validatorsGIndexPreGloas: 75n,
   },
 } as const;
 
@@ -66,10 +70,33 @@ describe("TopUpGateway acceptance", function () {
   });
 
   it("has the expected immutable beacon parameters and locator wiring", async function () {
+    if ("gloasSlot" in expected) {
+      this.skip();
+    }
     assert.equal(await client.read(gateway, "SLOTS_PER_EPOCH"), 32n, "slots per epoch");
     assert.equal(await client.read(gateway, "PIVOT_SLOT"), 0n, "pivot slot");
     assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_PREV"), firstValidator, "previous validator gindex");
     assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_CURR"), firstValidator, "current validator gindex");
+    assert.equal(
+      (await client.read(contract(LidoLocator_ABI, expected.locator), "topUpGateway")).toLowerCase(),
+      gateway.address.toLowerCase(),
+      "locator top-up gateway",
+    );
+  });
+
+  it("has the expected Gloas immutable beacon parameters and locator wiring", async function () {
+    if (!("gloasSlot" in expected)) {
+      this.skip();
+    }
+    assert.equal(await client.read(gateway, "SLOTS_PER_EPOCH"), 32n, "slots per epoch");
+    const gloasGateway = contract(TopUpGatewayGloas_ABI, expected.gateway);
+    assert.equal(await client.read(gloasGateway, "GLOAS_SLOT"), expected.gloasSlot, "gloas slot");
+    assert.equal(
+      await client.read(gloasGateway, "GI_VALIDATORS_PRE_GLOAS"),
+      expected.validatorsGIndexPreGloas,
+      "validators gindex before gloas",
+    );
+    assert.equal(await client.read(gloasGateway, "GI_VALIDATORS"), expected.validatorsGIndex, "validators gindex");
     assert.equal(
       (await client.read(contract(LidoLocator_ABI, expected.locator), "topUpGateway")).toLowerCase(),
       gateway.address.toLowerCase(),

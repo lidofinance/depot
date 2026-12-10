@@ -184,5 +184,55 @@ Use the resulting member count for that action, accounting for earlier membershi
 | `ev.stakingRouter.moduleSharesUpdated(stakingRouter, input)` | `{ stakingModuleId: bigint, stakeShareLimit: bigint, priorityExitShareThreshold: bigint }` | `StakingModuleShareLimitSet`                                                                                                           |
 | `ev.stakingRouter.moduleAdded(stakingRouter, input)`         | `StakingModuleParams & { stakingModuleAddress: Address, name: string }`                    | `StakingModuleAdded`, then all `moduleUpdated` events                                                                                  |
 | `ev.stakingRouter.moduleStatusSet(stakingRouter, input)`     | `{ stakingModuleId: bigint, status: number }`                                              | `StakingModuleStatusSet`                                                                                                               |
+| `ev.stakingRouter.maxTopUpPerBlockGweiSet(router, input)`    | `{ maxTopUpPerBlockGwei: bigint, setBy: Address }`                                         | `MaxTopUpPerBlockGweiSet`; `setBy` is checked                                                                                          |
 
-The helpers match the supplied values but leave each event's final sender field unconstrained. Resolve the intended status and parameter units from the description and target interface; verify stored module settings separately.
+The module helpers match the supplied values but leave each event's final sender field unconstrained; `maxTopUpPerBlockGweiSet` checks `setBy`. Resolve the intended status and parameter units from the description and target interface; verify stored module settings separately.
+
+### Base oracle
+
+[Base oracle event helpers](../../../src/omnibuses/expected-events/base-oracle.ts) accept any contract handle, AccountingOracle, ValidatorsExitBusOracle or a FeeOracle, and supply their own event ABI:
+
+| Event helper                                       | Input                                      | Expected domain event                       |
+| -------------------------------------------------- | ------------------------------------------ | ------------------------------------------- |
+| `ev.baseOracle.consensusVersionSet(oracle, input)` | `{ version: bigint, prevVersion: bigint }` | `ConsensusVersionSet(version, prevVersion)` |
+
+`prevVersion` is the consensus version before the call; read it before execution or derive it from the description.
+
+### Validators exit bus oracle
+
+[Validators exit bus oracle event helpers](../../../src/omnibuses/expected-events/validators-exit-bus-oracle.ts) accept a typed ValidatorsExitBusOracle contract handle:
+
+| Event helper                                                        | Input                                | Expected domain event                               |
+| ------------------------------------------------------------------- | ------------------------------------ | --------------------------------------------------- |
+| `ev.validatorsExitBusOracle.maxValidatorsPerReportSet(vebo, input)` | `{ maxValidatorsPerReport: bigint }` | `SetMaxValidatorsPerReport(maxValidatorsPerReport)` |
+
+### Oracle report sanity checker
+
+[Oracle report sanity checker event helpers](../../../src/omnibuses/expected-events/oracle-report-sanity-checker.ts) accept a typed OracleReportSanityChecker contract handle. `setOracleReportLimits` emits an event only for a limit that changes, so register one helper per changed limit, in the order the setter emits them:
+
+| Event helper                                                                            | Input               | Expected domain event                             |
+| --------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------- |
+| `ev.oracleReportSanityChecker.exitedEthAmountPerDayLimitSet(checker, input)`            | `{ limit: bigint }` | `ExitedEthAmountPerDayLimitSet(limit)`            |
+| `ev.oracleReportSanityChecker.consolidationEthAmountPerDayLimitSet(checker, input)`     | `{ limit: bigint }` | `ConsolidationEthAmountPerDayLimitSet(limit)`     |
+| `ev.oracleReportSanityChecker.maxBalanceExitRequestedPerReportInEthSet(checker, input)` | `{ limit: bigint }` | `MaxBalanceExitRequestedPerReportInEthSet(limit)` |
+
+### Circuit breaker
+
+[Circuit breaker event helpers](../../../src/omnibuses/expected-events/circuit-breaker.ts) accept a typed CircuitBreaker contract handle:
+
+| Event helper                                                | Input                                                                | Expected domain event                                            |
+| ----------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `ev.circuitBreaker.pauserSet(circuitBreaker, input)`        | `{ pausable: Address, previousPauser: Address, newPauser: Address }` | `PauserSet(pausable, previousPauser, newPauser)`                 |
+| `ev.circuitBreaker.heartbeatUpdated(circuitBreaker, input)` | `{ pauser: Address }`                                                | `HeartbeatUpdated(pauser, newHeartbeatExpiry)`, expiry unchecked |
+
+`registerPauser(pausable, pauser)` for a new pausable emits `PauserSet`, then `HeartbeatUpdated`. An unregistration, `registerPauser(pausable, address(0))`, emits `HeartbeatUpdated` or not depending on the state: pin what the fork shows for each item, never `isOptional`. It emits `HeartbeatUpdated(previousPauser, 0)` only when the previous pauser has no other pausable left; otherwise it emits `PauserSet` only.
+
+### Time constraints
+
+[Time constraints event helpers](../../../src/omnibuses/expected-events/time-constraints.ts) accept a typed TimeConstraints contract handle:
+
+| Event helper                                                          | Input                                          | Expected domain event                                |
+| --------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
+| `ev.timeConstraints.timeWithinDayTimeChecked(timeConstraints, input)` | `{ startDayTime: number, endDayTime: number }` | `TimeWithinDayTimeChecked(startDayTime, endDayTime)` |
+
+Day times are seconds since UTC midnight. `checkTimeWithinDayTimeAndEmit` is a direct call of the DG proposal executor, so register the event with `proposal.call(index, events)` on its own call, outside any Agent forward group.

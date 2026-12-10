@@ -38,7 +38,7 @@ const configurations = {
     oracle: "0xcb883B1bD0a41512b42D2dB267F2A2cd919FB216",
     implementation: "0xD00dD90651f031ED3158Cf75AC6e4361B4CCcBD8",
     consensus: "0x32EC59a78abaca3f91527aeB2008925D5AaC1eFC",
-    consensusVersion: 6n,
+    consensusVersion: 7n,
     genesisTime: 1742213400n,
     epochsPerFrame: 225n,
     fastLaneLengthSlots: 100n,
