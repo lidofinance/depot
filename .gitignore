@@ -28,3 +28,4 @@ etherscan-cache
 .envrc
 cache_forge/
 out_forge/
+/.obsidian
