@@ -578,7 +578,13 @@ function isConfirmationsUpdate(actionsSet: ActionsSet): boolean {
   );
 }
 
+const DEPLOYED_OMNIBUS_ADDRESS = "0x59780a4Ccb38E2b2a5A2E96C1A67A5832B276359";
+
 export default Omnibus.create({
+  deployment: {
+    omnibus: Omnibus.deployedContract(DEPLOYED_OMNIBUS_ADDRESS),
+  },
+
   network: "mainnet",
   upgrade: false,
 
