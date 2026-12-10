@@ -25,27 +25,70 @@ contract Omnibus_2026_12_16_tech_sync is OmnibusBase {
     using ForwardedCallsBuilderUtils for ForwardedCallsBuilder;
     using PermissionsCalls for ForwardedCallsBuilder;
 
+    // OmnibusBase reads votes from the mainnet Aragon Voting proxy.
+    // https://docs.lido.fi/deployed-contracts/#dao-contracts
     address public constant VOTING = 0x2e59A20f205bB85a89C53f1936454680651E618e;
+
+    // The vote submits its proposal to the mainnet Dual Governance contract.
+    // https://docs.lido.fi/deployed-contracts/#dual-governance
     address public constant DUAL_GOVERNANCE = 0xC1db28B3301331277e307FDCfF8DE28242A4486E;
+
+    // The mainnet Aragon Agent forwards the five calls on behalf of the DAO.
+    // https://docs.lido.fi/deployed-contracts/#dao-contracts
     address public constant AGENT = 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c;
 
+    // The Optimism proposal names this Ethereum notifier as the target of removeObserver.
+    // https://research.lido.fi/t/decouple-optimism-steth-rate-updates-from-accounting-oracle-report-execution/12257
     address public constant TOKEN_RATE_NOTIFIER = 0xbe05d12Fd10919F1881125006523452F6aFF791b;
+
+    // The same proposal identifies this Optimism rate pusher as the observer to remove.
+    // https://research.lido.fi/t/decouple-optimism-steth-rate-updates-from-accounting-oracle-report-execution/12257
     address public constant OP_STACK_TOKEN_RATE_PUSHER = 0xd54c1c6413caac3477AC14b2a80D5398E3c32FfE;
 
+    // The Agent sends the governance message through the Ethereum a.DI controller proxy.
+    // https://docs.lido.fi/deployed-contracts/#adi-governance-forwarding-eth
     address public constant ETHEREUM_CROSS_CHAIN_CONTROLLER = 0x93559892D3C7F66DE4570132d68b69BD3c369A7C;
+
+    // On BNB Chain the executor receives the message and queues its action.
+    // https://docs.lido.fi/deployed-contracts/#adi-governance-forwarding-bsc
     address public constant BNB_CROSS_CHAIN_EXECUTOR = 0x8E5175D17f74d1D512de59b2f5d5A5d8177A123d;
+
+    // The queued action updates the inbound quorum on the BNB a.DI controller proxy.
+    // https://docs.lido.fi/deployed-contracts/#adi-governance-forwarding-bsc
     address public constant BNB_CROSS_CHAIN_CONTROLLER = 0x40C4464fCa8caCd550C33B39d674fC257966022F;
+
+    // updateConfirmations selects the inbound route by its source chain, Ethereum mainnet (1).
+    // https://research.lido.fi/t/reconfigure-bsc-governance-forwarding-after-wormhole-auto-delivery-shutdown/11980/6
     uint256 public constant ETHEREUM_CHAIN_ID = 1;
+
+    // forwardMessage selects the outbound route by its destination chain, BNB Smart Chain (56).
+    // https://research.lido.fi/t/reconfigure-bsc-governance-forwarding-after-wormhole-auto-delivery-shutdown/11980
     uint256 public constant BNB_CHAIN_ID = 56;
+
+    // The proposal allocates 1,200,000 gas because the delivery that reaches quorum also queues the action set.
+    // https://research.lido.fi/t/reconfigure-bsc-governance-forwarding-after-wormhole-auto-delivery-shutdown/11980
     uint256 public constant BNB_MESSAGE_GAS_LIMIT = 1_200_000;
+
+    // The author's revision keeps all four adapters and requires two confirmations so one automatic bridge can stall.
+    // https://research.lido.fi/t/reconfigure-bsc-governance-forwarding-after-wormhole-auto-delivery-shutdown/11980/6
     uint8 public constant BNB_REQUIRED_CONFIRMATIONS = 2;
-    /// @dev The BNB CrossChainExecutor resolves the selector from this string, so it is spelled out
-    ///      as the description gives it; the wrapper checks it against `updateConfirmations`.
+
+    /// @dev The executor hashes this canonical signature. The BNB controller ABI defines each
+    ///      ConfirmationInput as (uint256 chainId, uint8 requiredConfirmations).
+    ///      https://bscscan.com/address/0xB7Ba81dd07885ae7BFD18452B36D3404d7EDD8Ee#code
     string public constant UPDATE_CONFIRMATIONS_SIGNATURE = "updateConfirmations((uint256,uint8)[])";
 
+    // The mainnet OracleReportSanityChecker holds the Accounting Oracle's consolidation limit.
+    // https://docs.lido.fi/deployed-contracts/#oracle-contracts
     address public constant ORACLE_REPORT_SANITY_CHECKER = 0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9;
+
+    // The checker gates the setter with this role and defines its ID as the keccak256 hash of its name.
+    // https://github.com/lidofinance/core/blob/v4.1.0/contracts/0.8.9/sanity_checks/OracleReportSanityChecker.sol#L196-L197
     bytes32 public constant CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE =
         0x66104568a23709e40729cd6c0b4b24e296898510ab1a757d8d76d8b7bb8ddcab;
+
+    // At 60 million ETH of active stake, (915 - 256) ETH per epoch times 225 epochs gives 148,275 ETH per day.
+    // https://research.lido.fi/t/raising-the-consolidation-sanity-limit/12260
     uint256 public constant CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 148_275;
 
     uint256 public constant VOTE_ITEMS_COUNT = 1;
