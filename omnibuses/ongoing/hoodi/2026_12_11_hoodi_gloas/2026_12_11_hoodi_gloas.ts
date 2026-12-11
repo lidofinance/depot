@@ -66,6 +66,7 @@ const ORACLE_DAEMON_CONFIG = "0x2a833402e3F46fFC1ecAb3598c599147a78731a9";
 const CSM = "0x79CEf36D84743222f37765204Bec41E92a93E59d";
 const CSM_FEE_ORACLE = "0xe7314f561B2e72f9543F1004e741bab6Fc51028B";
 const CSM_COMMITTEE = "0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53";
+const CSM_COMMITTEE_SAFE = "0x39eA5eB5671E8629654659cf5fac094C91CEa8c1";
 const OLD_CSM_VERIFIER = "0xC96406b0eADdAC5708aFCa04DcCA67BAdC9642Fd";
 
 const CSM0X02 = "0xbb7dd81FAC80f3Effa10eA8b973c15AE65a4CAf9";
@@ -500,15 +501,15 @@ export default Omnibus.create({
       // 1.5
       ev.proxy.upgraded(contracts.withdrawalVaultProxy, { implementation: NEW_WITHDRAWAL_VAULT_IMPLEMENTATION }),
       // 1.6
-      ev.accessControl.roleGranted(stakingRouter, {
-        role: REPORT_VALIDATOR_EXITING_STATUS_ROLE,
-        to: NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
-        sender: AGENT,
-      }),
-      // 1.7
       ev.accessControl.roleRevoked(stakingRouter, {
         role: REPORT_VALIDATOR_EXITING_STATUS_ROLE,
         from: OLD_VALIDATOR_EXIT_DELAY_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.7
+      ev.accessControl.roleGranted(stakingRouter, {
+        role: REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        to: NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
         sender: AGENT,
       }),
       // 1.8
@@ -517,6 +518,12 @@ export default Omnibus.create({
         setBy: AGENT,
       }),
       // 1.9
+      ev.circuitBreaker.pauserSet(circuitBreaker, {
+        pausable: OLD_CONSOLIDATION_GATEWAY,
+        previousPauser: CIRCUIT_BREAKER_COMMITTEE,
+        newPauser: ZERO_ADDRESS,
+      }),
+      // 1.10
       [
         ...ev.circuitBreaker.pauserSet(circuitBreaker, {
           pausable: NEW_CONSOLIDATION_GATEWAY,
@@ -525,87 +532,95 @@ export default Omnibus.create({
         }),
         ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CIRCUIT_BREAKER_COMMITTEE }),
       ],
-      // 1.10
-      ev.circuitBreaker.pauserSet(circuitBreaker, {
-        pausable: OLD_CONSOLIDATION_GATEWAY,
-        previousPauser: CIRCUIT_BREAKER_COMMITTEE,
-        newPauser: ZERO_ADDRESS,
-      }),
       // 1.11
-      ev.accessControl.roleGranted(contracts.csm, { role: VERIFIER_ROLE, to: NEW_CSM_VERIFIER, sender: AGENT }),
-      // 1.12
-      ev.accessControl.roleGranted(contracts.csm, {
-        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-        to: NEW_CSM_VERIFIER,
-        sender: AGENT,
-      }),
-      // 1.13
-      [
-        ...ev.circuitBreaker.pauserSet(circuitBreaker, {
-          pausable: NEW_CSM_VERIFIER,
-          previousPauser: ZERO_ADDRESS,
-          newPauser: CSM_COMMITTEE,
-        }),
-        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CSM_COMMITTEE }),
-      ],
-      // 1.14
       ev.accessControl.roleRevoked(contracts.csm, { role: VERIFIER_ROLE, from: OLD_CSM_VERIFIER, sender: AGENT }),
-      // 1.15
+      // 1.12
       ev.accessControl.roleRevoked(contracts.csm, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         from: OLD_CSM_VERIFIER,
         sender: AGENT,
       }),
-      // 1.16
+      // 1.13
       ev.circuitBreaker.pauserSet(circuitBreaker, {
         pausable: OLD_CSM_VERIFIER,
         previousPauser: CSM_COMMITTEE,
         newPauser: ZERO_ADDRESS,
       }),
-      // 1.17
-      ev.accessControl.roleGranted(contracts.csm0x02, { role: VERIFIER_ROLE, to: NEW_CSM0X02_VERIFIER, sender: AGENT }),
-      // 1.18
-      ev.accessControl.roleGranted(contracts.csm0x02, {
+      // 1.14
+      ev.accessControl.roleGranted(contracts.csm, { role: VERIFIER_ROLE, to: NEW_CSM_VERIFIER, sender: AGENT }),
+      // 1.15
+      ev.accessControl.roleGranted(contracts.csm, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-        to: NEW_CSM0X02_VERIFIER,
+        to: NEW_CSM_VERIFIER,
         sender: AGENT,
       }),
-      // 1.19
+      // 1.16
       [
         ...ev.circuitBreaker.pauserSet(circuitBreaker, {
-          pausable: NEW_CSM0X02_VERIFIER,
+          pausable: NEW_CSM_VERIFIER,
           previousPauser: ZERO_ADDRESS,
-          newPauser: CSM_COMMITTEE,
+          newPauser: CSM_COMMITTEE_SAFE,
         }),
-        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CSM_COMMITTEE }),
+        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CSM_COMMITTEE_SAFE }),
       ],
-      // 1.20
+      // 1.17
       ev.accessControl.roleRevoked(contracts.csm0x02, {
         role: VERIFIER_ROLE,
         from: OLD_CSM0X02_VERIFIER,
         sender: AGENT,
       }),
-      // 1.21
+      // 1.18
       ev.accessControl.roleRevoked(contracts.csm0x02, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         from: OLD_CSM0X02_VERIFIER,
         sender: AGENT,
       }),
-      // 1.22
+      // 1.19
       ev.circuitBreaker.pauserSet(circuitBreaker, {
         pausable: OLD_CSM0X02_VERIFIER,
         previousPauser: CSM_COMMITTEE,
         newPauser: ZERO_ADDRESS,
       }),
+      // 1.20
+      ev.accessControl.roleGranted(contracts.csm0x02, { role: VERIFIER_ROLE, to: NEW_CSM0X02_VERIFIER, sender: AGENT }),
+      // 1.21
+      ev.accessControl.roleGranted(contracts.csm0x02, {
+        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+        to: NEW_CSM0X02_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.22
+      [
+        ...ev.circuitBreaker.pauserSet(circuitBreaker, {
+          pausable: NEW_CSM0X02_VERIFIER,
+          previousPauser: ZERO_ADDRESS,
+          newPauser: CSM_COMMITTEE_SAFE,
+        }),
+        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CSM_COMMITTEE_SAFE }),
+      ],
       // 1.23
-      ev.accessControl.roleGranted(contracts.cmV2, { role: VERIFIER_ROLE, to: NEW_CM_V2_VERIFIER, sender: AGENT }),
+      ev.accessControl.roleRevoked(contracts.cmV2, { role: VERIFIER_ROLE, from: OLD_CM_V2_VERIFIER, sender: AGENT }),
       // 1.24
+      ev.accessControl.roleRevoked(contracts.cmV2, {
+        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+        from: OLD_CM_V2_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.25
+      ev.circuitBreaker.pauserSet(circuitBreaker, {
+        pausable: OLD_CM_V2_VERIFIER,
+        previousPauser: CM_COMMITTEE,
+        newPauser: ZERO_ADDRESS,
+      }),
+      // 1.26
+      ev.accessControl.roleGranted(contracts.cmV2, { role: VERIFIER_ROLE, to: NEW_CM_V2_VERIFIER, sender: AGENT }),
+      // 1.27
       ev.accessControl.roleGranted(contracts.cmV2, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         to: NEW_CM_V2_VERIFIER,
         sender: AGENT,
       }),
-      // 1.25
+      // 1.28
       [
         ...ev.circuitBreaker.pauserSet(circuitBreaker, {
           pausable: NEW_CM_V2_VERIFIER,
@@ -614,20 +629,6 @@ export default Omnibus.create({
         }),
         ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CM_COMMITTEE }),
       ],
-      // 1.26
-      ev.accessControl.roleRevoked(contracts.cmV2, { role: VERIFIER_ROLE, from: OLD_CM_V2_VERIFIER, sender: AGENT }),
-      // 1.27
-      ev.accessControl.roleRevoked(contracts.cmV2, {
-        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-        from: OLD_CM_V2_VERIFIER,
-        sender: AGENT,
-      }),
-      // 1.28
-      ev.circuitBreaker.pauserSet(circuitBreaker, {
-        pausable: OLD_CM_V2_VERIFIER,
-        previousPauser: CM_COMMITTEE,
-        newPauser: ZERO_ADDRESS,
-      }),
       // 1.29
       ev.accessControl.roleGranted(validatorsExitBusOracle, {
         role: EXIT_REQUEST_LIMIT_MANAGER_ROLE,
@@ -862,13 +863,13 @@ export default Omnibus.create({
       module: CSM,
       oldVerifier: OLD_CSM_VERIFIER,
       newVerifier: NEW_CSM_VERIFIER,
-      committee: CSM_COMMITTEE,
+      committee: CSM_COMMITTEE_SAFE,
     });
     await checkModuleVerifierAfterVote(client, {
       module: CSM0X02,
       oldVerifier: OLD_CSM0X02_VERIFIER,
       newVerifier: NEW_CSM0X02_VERIFIER,
-      committee: CSM_COMMITTEE,
+      committee: CSM_COMMITTEE_SAFE,
     });
     await checkModuleVerifierAfterVote(client, {
       module: CM_V2,
@@ -945,13 +946,13 @@ export default Omnibus.create({
       name: "CSM Verifier",
       oldPausable: OLD_CSM_VERIFIER,
       newPausable: NEW_CSM_VERIFIER,
-      committee: CSM_COMMITTEE,
+      committee: CSM_COMMITTEE_SAFE,
     });
     await checkCommitteePausesOnlyNewPausable(client, {
       name: "CSM 0x02 Verifier",
       oldPausable: OLD_CSM0X02_VERIFIER,
       newPausable: NEW_CSM0X02_VERIFIER,
-      committee: CSM_COMMITTEE,
+      committee: CSM_COMMITTEE_SAFE,
     });
     await checkCommitteePausesOnlyNewPausable(client, {
       name: "CM v2 Verifier",

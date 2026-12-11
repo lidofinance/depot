@@ -66,6 +66,7 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
     address public constant CSM = 0x79CEf36D84743222f37765204Bec41E92a93E59d;
     address public constant CSM_FEE_ORACLE = 0xe7314f561B2e72f9543F1004e741bab6Fc51028B;
     address public constant CSM_COMMITTEE = 0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53;
+    address public constant CSM_COMMITTEE_SAFE = 0x39eA5eB5671E8629654659cf5fac094C91CEa8c1;
     address public constant OLD_CSM_VERIFIER = 0xC96406b0eADdAC5708aFCa04DcCA67BAdC9642Fd;
 
     address public constant CSM0X02 = 0xbb7dd81FAC80f3Effa10eA8b973c15AE65a4CAf9;
@@ -155,30 +156,22 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
                                     IWithdrawalsManagerProxy.proxy_upgradeTo, (NEW_WITHDRAWAL_VAULT_IMPLEMENTATION, "")
                                 )
                             )
-                            .grantRole(
-                                "Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier",
-                                STAKING_ROUTER,
-                                REPORT_VALIDATOR_EXITING_STATUS_ROLE,
-                                NEW_VALIDATOR_EXIT_DELAY_VERIFIER
-                            )
                             .revokeRole(
                                 "Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier",
                                 STAKING_ROUTER,
                                 REPORT_VALIDATOR_EXITING_STATUS_ROLE,
                                 OLD_VALIDATOR_EXIT_DELAY_VERIFIER
                             )
+                            .grantRole(
+                                "Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier",
+                                STAKING_ROUTER,
+                                REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+                                NEW_VALIDATOR_EXIT_DELAY_VERIFIER
+                            )
                             .directCall(
                                 "Set the max top-up per block on StakingRouter to 20000 ETH",
                                 STAKING_ROUTER,
                                 abi.encodeCall(IStakingRouter.setMaxTopUpPerBlockGwei, (MAX_TOP_UP_PER_BLOCK_GWEI))
-                            )
-                            .directCall(
-                                "Register the new ConsolidationGateway on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(
-                                    ICircuitBreaker.registerPauser,
-                                    (NEW_CONSOLIDATION_GATEWAY, CIRCUIT_BREAKER_COMMITTEE)
-                                )
                             )
                             .directCall(
                                 "Unregister the old ConsolidationGateway from CircuitBreaker",
@@ -187,22 +180,13 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
                                     ICircuitBreaker.registerPauser, (OLD_CONSOLIDATION_GATEWAY, ZERO_ADDRESS)
                                 )
                             )
-                            .grantRole(
-                                "Grant VERIFIER_ROLE on CSM to the new CSM Verifier",
-                                CSM,
-                                VERIFIER_ROLE,
-                                NEW_CSM_VERIFIER
-                            )
-                            .grantRole(
-                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier",
-                                CSM,
-                                REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                NEW_CSM_VERIFIER
-                            )
                             .directCall(
-                                "Register the new CSM Verifier on CircuitBreaker",
+                                "Register the new ConsolidationGateway on CircuitBreaker",
                                 CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CSM_VERIFIER, CSM_COMMITTEE))
+                                abi.encodeCall(
+                                    ICircuitBreaker.registerPauser,
+                                    (NEW_CONSOLIDATION_GATEWAY, CIRCUIT_BREAKER_COMMITTEE)
+                                )
                             )
                             .revokeRole(
                                 "Revoke VERIFIER_ROLE on CSM from the old CSM Verifier",
@@ -222,21 +206,21 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
                                 abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CSM_VERIFIER, ZERO_ADDRESS))
                             )
                             .grantRole(
-                                "Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier",
-                                CSM0X02,
+                                "Grant VERIFIER_ROLE on CSM to the new CSM Verifier",
+                                CSM,
                                 VERIFIER_ROLE,
-                                NEW_CSM0X02_VERIFIER
+                                NEW_CSM_VERIFIER
                             )
                             .grantRole(
-                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier",
-                                CSM0X02,
+                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier",
+                                CSM,
                                 REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                NEW_CSM0X02_VERIFIER
+                                NEW_CSM_VERIFIER
                             )
                             .directCall(
-                                "Register the new CSM 0x02 Verifier on CircuitBreaker",
+                                "Register the new CSM Verifier on CircuitBreaker",
                                 CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CSM0X02_VERIFIER, CSM_COMMITTEE))
+                                abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CSM_VERIFIER, CSM_COMMITTEE_SAFE))
                             )
                             .revokeRole(
                                 "Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier",
@@ -256,21 +240,23 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
                                 abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CSM0X02_VERIFIER, ZERO_ADDRESS))
                             )
                             .grantRole(
-                                "Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier",
-                                CM_V2,
+                                "Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier",
+                                CSM0X02,
                                 VERIFIER_ROLE,
-                                NEW_CM_V2_VERIFIER
+                                NEW_CSM0X02_VERIFIER
                             )
                             .grantRole(
-                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier",
-                                CM_V2,
+                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier",
+                                CSM0X02,
                                 REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                NEW_CM_V2_VERIFIER
+                                NEW_CSM0X02_VERIFIER
                             )
                             .directCall(
-                                "Register the new Curated Module v2 Verifier on CircuitBreaker",
+                                "Register the new CSM 0x02 Verifier on CircuitBreaker",
                                 CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CM_V2_VERIFIER, CM_COMMITTEE))
+                                abi.encodeCall(
+                                    ICircuitBreaker.registerPauser, (NEW_CSM0X02_VERIFIER, CSM_COMMITTEE_SAFE)
+                                )
                             )
                             .revokeRole(
                                 "Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier",
@@ -288,6 +274,23 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
                                 "Unregister the old Curated Module v2 Verifier from CircuitBreaker",
                                 CIRCUIT_BREAKER,
                                 abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CM_V2_VERIFIER, ZERO_ADDRESS))
+                            )
+                            .grantRole(
+                                "Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier",
+                                CM_V2,
+                                VERIFIER_ROLE,
+                                NEW_CM_V2_VERIFIER
+                            )
+                            .grantRole(
+                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier",
+                                CM_V2,
+                                REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+                                NEW_CM_V2_VERIFIER
+                            )
+                            .directCall(
+                                "Register the new Curated Module v2 Verifier on CircuitBreaker",
+                                CIRCUIT_BREAKER,
+                                abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CM_V2_VERIFIER, CM_COMMITTEE))
                             )
                             .grantRole(
                                 "Grant EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle to Aragon Agent",

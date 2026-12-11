@@ -2,7 +2,7 @@
 
 ## Omnibus Description
 
-Hoodi vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Calls, order and values follow `scripts/vote_2026_12_16_hoodi_gloas.py` of [lidofinance/scripts](https://github.com/lidofinance/scripts) (branch `feat/gloas-hoodi`, commit `cab99c93`).
+Hoodi vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Calls and values follow `scripts/vote_2026_12_16_hoodi_gloas.py` of [lidofinance/scripts](https://github.com/lidofinance/scripts) (branch `feat/gloas-hoodi`, commit `cab99c93`). The order differs from the script in the replacement blocks (items 1.6-1.7 and 1.9-1.28): the old contract is revoked and unregistered first, then the new one is granted and registered. The pauser of items 1.16 and 1.22 differs too: the new CSM and CSM 0x02 Verifiers are registered on CircuitBreaker with `CSM_COMMITTEE_SAFE` instead of the script's `CSM_COMMITTEE_MS` EOA.
 
 <!-- OMNIBUS_DESCRIPTION -->
 
@@ -13,29 +13,29 @@ Hoodi vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Ca
    1.3. Upgrade TopUpGateway implementation
    1.4. Upgrade ConsolidationBus implementation
    1.5. Upgrade WithdrawalVault implementation
-   1.6. Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier
-   1.7. Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier
+   1.6. Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier
+   1.7. Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier
    1.8. Set the max top-up per block on StakingRouter to 20000 ETH
-   1.9. Register the new ConsolidationGateway on CircuitBreaker
-   1.10. Unregister the old ConsolidationGateway from CircuitBreaker
-   1.11. Grant VERIFIER_ROLE on CSM to the new CSM Verifier
-   1.12. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier
-   1.13. Register the new CSM Verifier on CircuitBreaker
-   1.14. Revoke VERIFIER_ROLE on CSM from the old CSM Verifier
-   1.15. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM from the old CSM Verifier
-   1.16. Unregister the old CSM Verifier from CircuitBreaker
-   1.17. Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
-   1.18. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
-   1.19. Register the new CSM 0x02 Verifier on CircuitBreaker
-   1.20. Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
-   1.21. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
-   1.22. Unregister the old CSM 0x02 Verifier from CircuitBreaker
-   1.23. Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
-   1.24. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
-   1.25. Register the new Curated Module v2 Verifier on CircuitBreaker
-   1.26. Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
-   1.27. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
-   1.28. Unregister the old Curated Module v2 Verifier from CircuitBreaker
+   1.9. Unregister the old ConsolidationGateway from CircuitBreaker
+   1.10. Register the new ConsolidationGateway on CircuitBreaker
+   1.11. Revoke VERIFIER_ROLE on CSM from the old CSM Verifier
+   1.12. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM from the old CSM Verifier
+   1.13. Unregister the old CSM Verifier from CircuitBreaker
+   1.14. Grant VERIFIER_ROLE on CSM to the new CSM Verifier
+   1.15. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier
+   1.16. Register the new CSM Verifier on CircuitBreaker
+   1.17. Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
+   1.18. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
+   1.19. Unregister the old CSM 0x02 Verifier from CircuitBreaker
+   1.20. Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
+   1.21. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
+   1.22. Register the new CSM 0x02 Verifier on CircuitBreaker
+   1.23. Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
+   1.24. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
+   1.25. Unregister the old Curated Module v2 Verifier from CircuitBreaker
+   1.26. Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
+   1.27. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
+   1.28. Register the new Curated Module v2 Verifier on CircuitBreaker
    1.29. Grant EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle to Aragon Agent
    1.30. Set the max validators per report on ValidatorsExitBusOracle to 500
    1.31. Revoke EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle from Aragon Agent
@@ -115,13 +115,14 @@ Every address is a named constant in `Omnibus_2026_12_11_hoodi_gloas.sol` and ag
 
 ### CSM
 
-| Constant           | Address                                      | Source                                                                                                                                      |
-| ------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CSM`              | `0x79CEf36D84743222f37765204Bec41E92a93E59d` | `scripts` `configs/config_hoodi.py` `CSM_ADDRESS`                                                                                           |
-| `CSM_FEE_ORACLE`   | `0xe7314f561B2e72f9543F1004e741bab6Fc51028B` | `scripts` `configs/config_hoodi.py` `CS_FEE_ORACLE_ADDRESS`                                                                                 |
-| `CSM_COMMITTEE`    | `0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53` | `scripts` `configs/config_hoodi.py` `CSM_COMMITTEE_MS`                                                                                      |
-| `OLD_CSM_VERIFIER` | `0xC96406b0eADdAC5708aFCa04DcCA67BAdC9642Fd` | https://github.com/lidofinance/staking-modules/blob/1289e46b41e6b591e0c34fad59cefa38a7c0da54/artifacts/hoodi/csm/upgrade-v3-hoodi.json#L27  |
-| `NEW_CSM_VERIFIER` | `0xb1b29141d3D9e30F06980ed594Af06C4D9382A52` | https://github.com/lidofinance/staking-modules/blob/08203c1ae059ea2a35617e839c40e06126f242d4/artifacts/hoodi/csm/upgrade-v3-hoodi.json#L191 |
+| Constant             | Address                                      | Source                                                                                                                                      |
+| -------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CSM`                | `0x79CEf36D84743222f37765204Bec41E92a93E59d` | `scripts` `configs/config_hoodi.py` `CSM_ADDRESS`                                                                                           |
+| `CSM_FEE_ORACLE`     | `0xe7314f561B2e72f9543F1004e741bab6Fc51028B` | `scripts` `configs/config_hoodi.py` `CS_FEE_ORACLE_ADDRESS`                                                                                 |
+| `CSM_COMMITTEE`      | `0x4AF43Ee34a6fcD1fEcA1e1F832124C763561dA53` | `scripts` `configs/config_hoodi.py` `CSM_COMMITTEE_MS`                                                                                      |
+| `CSM_COMMITTEE_SAFE` | `0x39eA5eB5671E8629654659cf5fac094C91CEa8c1` | Safe 1.5.0 of the staking modules dev team on Hoodi, pauser of the new CSM and CSM 0x02 Verifiers, no artifact link                         |
+| `OLD_CSM_VERIFIER`   | `0xC96406b0eADdAC5708aFCa04DcCA67BAdC9642Fd` | https://github.com/lidofinance/staking-modules/blob/1289e46b41e6b591e0c34fad59cefa38a7c0da54/artifacts/hoodi/csm/upgrade-v3-hoodi.json#L27  |
+| `NEW_CSM_VERIFIER`   | `0xb1b29141d3D9e30F06980ed594Af06C4D9382A52` | https://github.com/lidofinance/staking-modules/blob/08203c1ae059ea2a35617e839c40e06126f242d4/artifacts/hoodi/csm/upgrade-v3-hoodi.json#L191 |
 
 ### CSM 0x02
 
