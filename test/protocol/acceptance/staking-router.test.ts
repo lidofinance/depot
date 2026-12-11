@@ -96,7 +96,7 @@ const configurations = {
     withdrawalVault: "0x4473dcddbf77679a643bdb654dbd86d67f8d32f2",
     withdrawalCredentials: "0x0100000000000000000000004473dcddbf77679a643bdb654dbd86d67f8d32f2",
     version: 4n,
-    maxTopUpPerBlockGwei: 3200000000000n,
+    maxTopUpPerBlockGwei: 20000000000000n,
     communityStakingModuleId: 4n,
     curatedV2ModuleId: 5n,
     modules: [

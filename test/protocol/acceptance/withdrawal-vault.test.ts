@@ -29,7 +29,7 @@ const configurations = {
   },
   hoodi: {
     vault: "0x4473dCDDbf77679A643BdB654dbd86D67F8d32f2",
-    implementation: "0x6724DaD16f7b05157dF72783F99cA6B813742330",
+    implementation: "0x21D8A358B400D4b3C92522FE61c576D4905a5146",
     admin: "0x0534aA41907c9631fae990960bCC72d75fA7cfeD",
     lido: "0x3508A952176b3c15387C97BE809eaffB1982176a",
     gateway: "0x6679090D92b08a2a686eF8614feECD8cDFE209db",

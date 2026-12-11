@@ -17,6 +17,7 @@ const configurations = {
     implementation: "0x2C3386b39db89eef0F362A3BE0C05a6811E809E3",
     consensus: "0x7FaDB6358950c5fAA66Cb5EB8eE5147De3df355a",
     consensusVersion: 5n,
+    maxValidatorsPerReport: 600n,
     genesisTime: 1606824023n,
     epochsPerFrame: 45n,
     fastLaneLengthSlots: 100n,
@@ -39,7 +40,8 @@ const configurations = {
     oracle: "0x8664d394C2B3278F26A1B44B967aEf99707eeAB2",
     implementation: "0xA881F320E17Aa97d6Ce0bE76B0e2620bd2FC555A",
     consensus: "0x30308CD8844fb2DB3ec4D056F1d475a802DCA07c",
-    consensusVersion: 5n,
+    consensusVersion: 6n,
+    maxValidatorsPerReport: 500n,
     genesisTime: 1742213400n,
     epochsPerFrame: 45n,
     fastLaneLengthSlots: 100n,
@@ -133,7 +135,11 @@ describe("ValidatorsExitBusOracle acceptance", function () {
   });
 
   it("has the exit limits installed by finalizeUpgrade_v3", async function () {
-    assert.equal(await client.read(oracle, "getMaxValidatorsPerReport"), 600n, "max validators per report");
+    assert.equal(
+      await client.read(oracle, "getMaxValidatorsPerReport"),
+      expected.maxValidatorsPerReport,
+      "max validators per report",
+    );
     const [maxExitBalanceEth, balancePerFrameEth, frameDurationInSec] = await client.read(
       oracle,
       "getExitRequestLimitFullInfo",
