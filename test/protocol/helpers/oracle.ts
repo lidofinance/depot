@@ -18,11 +18,11 @@ import { AccountingOracle_ABI } from "@/abi/AccountingOracle.abi";
 import { Burner_ABI } from "@/abi/Burner.abi";
 import { HashConsensus_ABI } from "@/abi/HashConsensus.abi";
 import { Lido_ABI } from "@/abi/Lido.abi";
-import { LidoLocator_ABI } from "@/abi/LidoLocator.abi";
 import { OracleReportSanityChecker_ABI } from "@/abi/OracleReportSanityChecker.abi";
 import { StakingRouter_ABI } from "@/abi/StakingRouter.abi";
 import { contract, type Contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
+import type { LidoLocatorContract } from "@/src/omnibuses/governance-contracts";
 import type { ImpersonatedAccounts } from "@/test/protocol/helpers/impersonation";
 
 const delegationAbi = parseAbi([
@@ -146,7 +146,7 @@ export async function reachConsensus(
 // Builds a report for the current frame with no withdrawal finalization; callers set batches
 export async function prepareAccountingReport(
   client: DevRpcClient,
-  locator: Contract<typeof LidoLocator_ABI>,
+  locator: LidoLocatorContract,
 ): Promise<{ report: AccountingReport; simulation: AccountingReportSimulation }> {
   const oracle = contract(AccountingOracle_ABI, await client.read(locator, "accountingOracle"));
   const consensus = contract(HashConsensus_ABI, await client.read(oracle, "getConsensusContract"));

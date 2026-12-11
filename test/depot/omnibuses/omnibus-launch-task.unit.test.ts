@@ -47,6 +47,7 @@ function fakeDevNodeFetch(requestedUrls: string[], requests: RpcRequest[]): type
       }
       return data?.startsWith(IS_VALID_VOTE_SCRIPT) ? `0x${"0".repeat(63)}1` : "0x";
     },
+    eth_estimateGas: () => "0x5208",
     eth_sendTransaction: () => TX_HASH,
     eth_getTransactionReceipt: (request) => ({
       blockHash: TX_HASH,
