@@ -97,7 +97,7 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
     // Execute only after the current AccountingOracle report is fully processed,
     // including all extra-data chunks, and before the next reference slot.
     // This daily window only checks time; report completion must be checked before enactment.
-    uint32 public constant TIME_WINDOW_FROM = 14 * 3600;
+    uint32 public constant TIME_WINDOW_FROM = 6 * 3600;
     uint32 public constant TIME_WINDOW_TO = 23 * 3600;
 
     uint256 public constant EXITED_ETH_AMOUNT_PER_DAY_LIMIT = 411_975;
@@ -444,7 +444,7 @@ contract Omnibus_2026_12_11_hoodi_gloas is OmnibusBase {
                             )
                     )
                     .directCall(
-                        "Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution",
+                        "Set time window constraint (06:00 - 23:00 UTC) for Dual Governance Proposal execution",
                         TIME_CONSTRAINTS,
                         abi.encodeCall(
                             ITimeConstraints.checkTimeWithinDayTimeAndEmit, (TIME_WINDOW_FROM, TIME_WINDOW_TO)
