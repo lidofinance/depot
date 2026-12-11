@@ -344,7 +344,7 @@ export default Omnibus.create({
   network: "hoodi",
   upgrade: true,
 
-  voteId: 93,
+  voteId: undefined,
 
   testVote: async ({ client, deployment, passOmnibus }) => {
     const proposalsCountBefore = await client.read(contracts.timelock, "getProposalsCount");
