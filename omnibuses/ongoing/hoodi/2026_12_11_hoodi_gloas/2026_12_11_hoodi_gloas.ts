@@ -334,7 +334,13 @@ async function alignProposalExecution(client: DevRpcClient, proposalId: bigint, 
   await client.setTime(execution - afterScheduleDelay);
 }
 
+const DEPLOYED_OMNIBUS_ADDRESS = "0x2a4b225315bD5bB044e9156c042E215c3d9b7111";
+
 export default Omnibus.create({
+  deployment: {
+    omnibus: Omnibus.deployedContract(DEPLOYED_OMNIBUS_ADDRESS),
+  },
+
   network: "hoodi",
   upgrade: true,
 
