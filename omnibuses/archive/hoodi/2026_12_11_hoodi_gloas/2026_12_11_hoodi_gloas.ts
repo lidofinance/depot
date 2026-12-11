@@ -1,3 +1,4 @@
+// Voting outcome: Voting passed, all proposals are enacted
 import { assert } from "chai";
 import { rejects } from "node:assert/strict";
 import { Address, encodeErrorResult, Hex, keccak256, parseAbi, toHex } from "viem";
