@@ -998,7 +998,13 @@ async function checkRecoveryReceipt(client: RpcClient, fromBlock: bigint) {
   new LogCollector(receipt.logs).assertEvents(recoveryEvents(), { from: index - 1, to: index + 1 });
 }
 
+const DEPLOYED_OMNIBUS_ADDRESS = "0x33e400E0263FB1835542bd465872d80214ac5183";
+
 export default Omnibus.create({
+  deployment: {
+    omnibus: Omnibus.deployedContract(DEPLOYED_OMNIBUS_ADDRESS),
+  },
+
   network: "mainnet",
   upgrade: false,
 
