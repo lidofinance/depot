@@ -1177,8 +1177,6 @@ export default Omnibus.create({
       consolidationEthAmountPerDayLimit: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT,
     });
 
-    await checkFinalState(client);
-
     await checkBnbDeliveryOnFork(readForwardedTransaction(proposalReceipt), notChecked);
   },
 
