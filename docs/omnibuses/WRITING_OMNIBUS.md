@@ -115,6 +115,10 @@ Record the chosen network/block, deployed source revision, test results and payl
 npx hardhat omnibus:trace <name>
 ```
 
+Tracing starts a temporary Anvil fork at the latest block on a free loopback port. It uses Anvil's `callTracer` and leaves any existing local node untouched.
+
+Anvil traces transactions executed on the fork locally. For a vote or DG proposal already executed on-chain, Anvil forwards the historical trace request to the provider configured by `ETH_MAINNET_RPC_URL` or `ETH_HOODI_RPC_URL`. The provider must allow `debug_traceTransaction` with `callTracer` and `withLog: true`. Archive state alone is insufficient.
+
 ### Upgrade snapshots
 
 `upgrade: true` in the wrapper is the only switch: `omnibus:test` then runs every suite in `test/protocol/snapshot/` (`lido-snapshot`, `plain-submit`, `dsm`, `node-operators-registry`, `voting`, `first-slots`); `upgrade: false` runs none. The author does not select suites or declare differences. Each suite performs the same actions before and after the vote and compares the results, as in Scripts `tests/snapshot/`. Allowed differences live in the suite next to its comparison as plain code: absolute tolerances (`assertWithinTolerance`), removed or reshaped fields, and scenario rules such as Voting's `votesLength`. When an upgrade intentionally changes a compared value, edit that suite's rule in the same change, from the intended effect and never from an observed diff. Vote-specific effects, such as a new implementation address, are asserted in the wrapper's `testVote`/`testProposal`. `first-slots` reads root slots 0–15 of its 22 targets and arrays of length 1–31 fixed by the reference capture; implementation pointers (EIP-1967 slots, Kernel `apps` entries) lie outside them, so a proxy upgrade passes the suite.
@@ -159,7 +163,7 @@ Without `--broadcast` both run only on a hardhat or anvil node at `localhost:$ET
 
 Before handing over, reconcile the payload with `<name>.md`. The launch rehearsal prints `Omnibus calls` with each item's title, target and raw calldata; `npx hardhat omnibus:trace <name>` decodes the functions and arguments, including the calls inside DG proposals. Map every numbered item of the description to its call and check addresses, amounts and order. Someone other than the contract's author does this (a reviewer or a separate agent without the author's context) and records the item → call table in the PR, with the source of each address ([Addresses and titles](#addresses-and-titles)). Fork tests do not replace it: they check that the calls execute, not that they match the description.
 
-Deploy, launch and trace do not accept `--fork-block`. For a pinned rehearsal, use a local node already at the intended state and keep it alive across commands. Local deployment does not record wrapper addresses; launch can deploy the contract itself. To rehearse reuse, supply `deployment.omnibus` for that same local node.
+Deploy, launch and trace do not accept `--fork-block`. For a pinned deploy or launch rehearsal, use a local node already at the intended state and keep it alive across commands. Local deployment does not record wrapper addresses; launch can deploy the contract itself. To rehearse reuse, supply `deployment.omnibus` for that same local node.
 
 ## 8. Public deployment and lifecycle
 

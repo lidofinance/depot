@@ -57,6 +57,7 @@ import {
 import { readVoteExecution, readVoteMetadata, readVoteState } from "@/src/omnibuses/vote-state";
 import { createTaskRegistry, lazy } from "./define-task";
 import { runAcceptance } from "./sub-tasks/acceptance";
+import { withAnvilFork } from "./sub-tasks/anvil-fork";
 import { REPO_BRANCHES, runRepoTests, SUITE_NETWORKS } from "./sub-tasks/containers";
 import { runSnapshots } from "./sub-tasks/snapshot";
 import { uploadDescription } from "./sub-tasks/upload-description";
@@ -421,19 +422,16 @@ defineTask("omnibus:trace", "Trace the omnibus with given name and shows the exe
     lazy(async (taskArgs: { name: string }, hre: HardhatRuntimeEnvironment) => {
       const { name } = taskArgs;
       const omnibus = await loadOmnibus(name);
-      const client = await prepareDevRpcClient(omnibus.network, hre);
-      await omnibusTaskDeps.assertNodeOnRealChain(client, omnibus.network);
-      // a local deploy mines a block, which the next run on a reused node would reject
-      const snapshotId = await client.snapshot();
-      try {
+      console.log(`Starting a local Anvil fork of ${omnibus.network} for tracing...`);
+      await withAnvilFork(getRpcUrl(omnibus.network), async (url) => {
+        const client = await createDevRpcClient(omnibus.network, url);
+        await omnibusTaskDeps.assertNodeOnRealChain(client, omnibus.network);
         await prepareOmnibus(hre, client, omnibus);
 
         console.log(`Tracing the omnibus "${name}" on "${omnibus.network}" network\n`);
 
         await omnibus.trace(client);
-      } finally {
-        await client.revert(snapshotId);
-      }
+      });
     }),
   );
 
