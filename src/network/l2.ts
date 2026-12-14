@@ -2,7 +2,7 @@ import chalk from "chalk";
 import type { ChainType, NetworkConnection, NetworkConnectionParams } from "hardhat/types/network";
 import type { EthereumProvider } from "hardhat/types/providers";
 import { Chain, createWalletClient, custom, CustomTransport, http, HttpTransport, publicActions } from "viem";
-import { base, bsc } from "viem/chains";
+import { bsc } from "viem/chains";
 
 import * as env from "../common/env";
 import { errorMessage, KnownError } from "../common/errors";
@@ -12,12 +12,11 @@ import { RpcClient } from "./rpc-client";
 
 /**
  * Chains a vote reaches through a cross-chain message. Votes run on Ethereum only; an L2 client serves a
- * vote check of what the delivered message does there. Hardhat knows Base's OP hardforks. BNB needs
+ * vote check of what the delivered message does there. BNB needs
  * a hardfork history in `chainDescriptors` of `hardhat.config.ts`.
  */
 const L2_NETWORKS = {
   bnb: { chain: bsc, chainType: "generic", rpcUrlVariable: "BNB_RPC_URL", forkBlockVariable: "BNB_FORK_BLOCK" },
-  base: { chain: base, chainType: "op", rpcUrlVariable: "BASE_RPC_URL", forkBlockVariable: "BASE_FORK_BLOCK" },
 } as const;
 
 export type L2NetworkName = keyof typeof L2_NETWORKS;

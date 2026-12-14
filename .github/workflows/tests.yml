@@ -67,7 +67,6 @@ jobs:
       ETH_HOODI_RPC_URL: ${{ secrets.HOODI_RPC_URL }}
       # Optional L2 checks report NOT CHECKED and still exit 0 when their RPC is unset.
       BNB_RPC_URL: ${{ secrets.BNB_RPC_URL }}
-      BASE_RPC_URL: ${{ secrets.BASE_RPC_URL }}
 
     steps:
       - name: Checkout depot repository

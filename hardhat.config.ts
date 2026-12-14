@@ -41,8 +41,7 @@ const config: HardhatUserConfig = {
     },
   },
   networks: {},
-  // Hardhat supplies Base's hardfork history with chainType "op". For BNB, provide the history
-  // here so the fork uses the EVM rules active at the selected block.
+  // BNB forks need the hardfork history to select the EVM rules active at the requested block.
   chainDescriptors: {
     // The Ethereum hardforks in BSCChainConfig of bnb-chain/bsc, params/config.go. BNB Smart Chain did not
     // have the Merge; its own hardforks (Kepler, Haber, Pascal, ...) do not change which of these rules apply.

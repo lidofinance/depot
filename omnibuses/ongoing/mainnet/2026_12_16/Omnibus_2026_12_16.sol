@@ -18,7 +18,7 @@ import {
     ForwardedCallsBuilderUtils
 } from "contracts/libraries/CallsBuilder.sol";
 
-// Vote-local fragments for the Base recovery package. The receiver takes a CCIP Any2EVMMessage.
+// The Ethereum receiver requires the original CCIP Any2EVMMessage to recover tokens.
 interface IRecoveryReceiver {
     struct EVMTokenAmount {
         address token;
@@ -34,37 +34,6 @@ interface IRecoveryReceiver {
     }
 
     function recoverTokens(Any2EVMMessage calldata message, address to) external;
-}
-
-interface IWETH {
-    function withdraw(uint256 amount) external;
-    function deposit() external payable;
-    function transfer(address to, uint256 amount) external returns (bool);
-}
-
-interface IBasePortal {
-    function depositTransaction(
-        address to,
-        uint256 value,
-        uint64 gasLimit,
-        bool isCreation,
-        bytes calldata data
-    ) external payable;
-}
-
-interface IBaseMessenger {
-    function sendMessage(address target, bytes calldata message, uint32 minGasLimit) external payable;
-}
-
-interface IBaseExecutor {
-    function receiveFunds() external payable;
-    function queue(
-        address[] calldata targets,
-        uint256[] calldata values,
-        string[] calldata signatures,
-        bytes[] calldata calldatas,
-        bool[] calldata withDelegatecalls
-    ) external;
 }
 
 contract Omnibus_2026_12_16 is OmnibusBase {
@@ -83,7 +52,7 @@ contract Omnibus_2026_12_16 is OmnibusBase {
     // https://docs.lido.fi/deployed-contracts/#dual-governance
     address public constant DUAL_GOVERNANCE = 0xC1db28B3301331277e307FDCfF8DE28242A4486E;
 
-    // The mainnet Aragon Agent forwards item 1.1 and executes items 1.2 and 1.5.
+    // The mainnet Aragon Agent forwards all six calls in item 1.1.
     // https://docs.lido.fi/deployed-contracts/#dao-contracts
     address public constant AGENT = 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c;
 
@@ -141,9 +110,9 @@ contract Omnibus_2026_12_16 is OmnibusBase {
     // https://research.lido.fi/t/raising-the-consolidation-sanity-limit/12260
     uint256 public constant CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 148_275;
 
-    // The DG Admin Executor receives the recovered WETH and funds the Base deposit.
-    // https://docs.lido.fi/deployed-contracts/#dual-governance
-    address public constant DG_EXECUTOR = 0x23E0B465633FF5178808F4A75186E2F2F9537021;
+    // The Liquidity Observation Lab Committee receives the recovered WETH on Ethereum.
+    // https://docs.lido.fi/multisigs/committees/
+    address public constant LOL_COMMITTEE = 0x87D93d9B2C672bf9c9642d853a8682546a5012B5;
 
     // The Ethereum receiver holds the WETH from the failed CCIP message.
     // https://docs.lido.fi/deployed-contracts/#ethereum-common-ccip-ds
@@ -153,25 +122,9 @@ contract Omnibus_2026_12_16 is OmnibusBase {
     // https://docs.lido.fi/deployed-contracts/#ccip-direct-staking-base-l2
     address public constant BASE_SENDER = 0x328de900860816d29D1367F6903a24D8ed40C997;
 
-    // The Base OraclePool receives the recovered WETH.
+    // The failed message embeds the address of the originating Base OraclePool.
     // https://docs.lido.fi/deployed-contracts/#ccip-direct-staking-base-l2
     address public constant BASE_ORACLE_POOL = 0xac143bF41BBA4a8014b4Ef5a5F46b39a36AE40A8;
-
-    // The Base Governance Bridge Executor wraps the deposited ETH and transfers the WETH.
-    // https://docs.lido.fi/deployed-contracts/#base-part
-    address public constant BASE_EXECUTOR = 0x0E37599436974a25dDeEdF795C848d30Af46eaCF;
-
-    // The DG Admin Executor deposits ETH through the Base portal on Ethereum.
-    // https://docs.base.org/specifications/reference/base-contracts
-    address public constant BASE_PORTAL = 0x49048044D57e1C92A77f79988d21Fa8fAF74E97e;
-
-    // The Agent sends the queue instructions through the Base messenger on Ethereum.
-    // https://docs.base.org/specifications/reference/base-contracts
-    address public constant BASE_L1_MESSENGER = 0x866E82a600A1414e583f7F13623F1aC5d58b0Afa;
-
-    // The Base executor calls deposit and transfer on the WETH predeploy.
-    // https://docs.base.org/specifications/reference/base-contracts
-    address public constant BASE_WETH = 0x4200000000000000000000000000000000000006;
 
     // The receiver releases the WETH recorded in destTokenAmounts of MessageFailed (log 230).
     // https://etherscan.io/tx/0xeb9a31b31c4ba5f85db55ddff35c783045587c1bb9d4b84e5fd177bdb332053f
@@ -193,24 +146,16 @@ contract Omnibus_2026_12_16 is OmnibusBase {
     // https://etherscan.io/tx/0xeb9a31b31c4ba5f85db55ddff35c783045587c1bb9d4b84e5fd177bdb332053f
     bytes21 public constant ORIGINAL_DATA_SUFFIX = hex"0000000000000000000000000000000000000186a0";
 
-    // Only the net WETH is recoverable. The DG call value in directCallWithValue is uint96.
+    // Only the net WETH is recoverable.
     // https://etherscan.io/tx/0xeb9a31b31c4ba5f85db55ddff35c783045587c1bb9d4b84e5fd177bdb332053f
-    uint96 public constant RECOVERY_AMOUNT = 8_840_630_263_520_461_915;
-
-    // Item 1.4 sets the Base gas limit for receiveFunds.
-    // 2026_12_16.md, item 1.4
-    uint64 public constant FUNDING_GAS_LIMIT = 200_000;
-
-    // Item 1.5 sets the minimum gas for the messenger to queue both actions.
-    // 2026_12_16.md, item 1.5
-    uint32 public constant QUEUE_GAS_LIMIT = 1_000_000;
+    uint256 public constant RECOVERY_AMOUNT = 8_840_630_263_520_461_915;
 
     uint256 public constant VOTE_ITEMS_COUNT = 1;
 
     string public constant ITEM_TITLE =
-        "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool";
+        "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and recover 8.840630263520461915 WETH to the LOL Committee multisig on Ethereum";
     string internal constant PROPOSAL_METADATA =
-        "Decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool";
+        "Decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and recover 8.840630263520461915 WETH to the LOL Committee multisig on Ethereum";
 
     constructor() OmnibusBase(VOTING) {}
 
@@ -221,48 +166,14 @@ contract Omnibus_2026_12_16 is OmnibusBase {
     }
 
     function _proposalCalls() private pure returns (ProposalCallsBuilder memory) {
-        return ProposalCallsBuilderUtils.create(5)
+        return ProposalCallsBuilderUtils.create(1)
             .forward(
                 "Forward calls on Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c", AGENT, _forwardedCalls()
-            )
-            .executeCall(
-                "Recover 8.840630263520461915 WETH from LidoCustomReceiver 0x6F357d53d6bE3238180316BA5F8f11467e164588 to DG Admin Executor 0x23E0B465633FF5178808F4A75186E2F2F9537021 through Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
-                AGENT,
-                RECEIVER,
-                0,
-                abi.encodeCall(IRecoveryReceiver.recoverTokens, (_originalMessage(), DG_EXECUTOR))
-            )
-            .directCall(
-                "Withdraw 8.840630263520461915 WETH from Ethereum WETH 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
-                ETHEREUM_WETH,
-                abi.encodeCall(IWETH.withdraw, (RECOVERY_AMOUNT))
-            )
-            .directCallWithValue(
-                "Deposit 8.840630263520461915 ETH into Base Governance Bridge Executor 0x0E37599436974a25dDeEdF795C848d30Af46eaCF through Base OptimismPortal 0x49048044D57e1C92A77f79988d21Fa8fAF74E97e",
-                BASE_PORTAL,
-                RECOVERY_AMOUNT,
-                abi.encodeCall(
-                    IBasePortal.depositTransaction,
-                    (
-                        BASE_EXECUTOR,
-                        RECOVERY_AMOUNT,
-                        FUNDING_GAS_LIMIT,
-                        false,
-                        abi.encodeCall(IBaseExecutor.receiveFunds, ())
-                    )
-                )
-            )
-            .executeCall(
-                "Send the wrap and transfer instructions to Base Governance Bridge Executor 0x0E37599436974a25dDeEdF795C848d30Af46eaCF through Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c and Base L1Messenger 0x866E82a600A1414e583f7F13623F1aC5d58b0Afa",
-                AGENT,
-                BASE_L1_MESSENGER,
-                0,
-                abi.encodeCall(IBaseMessenger.sendMessage, (BASE_EXECUTOR, _baseQueue(), QUEUE_GAS_LIMIT))
             );
     }
 
     function _forwardedCalls() private pure returns (ForwardedCallsBuilder memory) {
-        return ForwardedCallsBuilderUtils.create(5)
+        return ForwardedCallsBuilderUtils.create(6)
             .directCall(
                 "Remove observer OpStackTokenRatePusher 0xd54c1c6413caac3477AC14b2a80D5398E3c32FfE from TokenRateNotifier 0xbe05d12Fd10919F1881125006523452F6aFF791b",
                 TOKEN_RATE_NOTIFIER,
@@ -295,6 +206,11 @@ contract Omnibus_2026_12_16 is OmnibusBase {
                 ORACLE_REPORT_SANITY_CHECKER,
                 CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
                 AGENT
+            )
+            .directCall(
+                "Recover 8.840630263520461915 WETH from LidoCustomReceiver 0x6F357d53d6bE3238180316BA5F8f11467e164588 to the LOL Committee multisig 0x87D93d9B2C672bf9c9642d853a8682546a5012B5 on Ethereum",
+                RECEIVER,
+                abi.encodeCall(IRecoveryReceiver.recoverTokens, (_originalMessage(), LOL_COMMITTEE))
             );
     }
 
@@ -305,20 +221,6 @@ contract Omnibus_2026_12_16 is OmnibusBase {
         message.data = abi.encodePacked(BASE_ORACLE_POOL, ORIGINAL_AMOUNT, ORIGINAL_DATA_SUFFIX);
         message.destTokenAmounts = new IRecoveryReceiver.EVMTokenAmount[](1);
         message.destTokenAmounts[0] = IRecoveryReceiver.EVMTokenAmount(ETHEREUM_WETH, RECOVERY_AMOUNT);
-    }
-
-    function _baseQueue() private pure returns (bytes memory) {
-        address[] memory targets = new address[](2);
-        targets[0] = BASE_WETH;
-        targets[1] = BASE_WETH;
-        uint256[] memory values = new uint256[](2);
-        values[0] = RECOVERY_AMOUNT;
-        bytes[] memory calldatas = new bytes[](2);
-        calldatas[0] = abi.encodeCall(IWETH.deposit, ());
-        calldatas[1] = abi.encodeCall(IWETH.transfer, (BASE_ORACLE_POOL, RECOVERY_AMOUNT));
-
-        // Both calls carry their selectors, so signatures stay empty. Neither uses delegatecall.
-        return abi.encodeCall(IBaseExecutor.queue, (targets, values, new string[](2), calldatas, new bool[](2)));
     }
 
     /// @dev One action for the BNB CrossChainExecutor: `(targets, values, signatures, calldatas,
