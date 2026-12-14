@@ -67,7 +67,7 @@ interface IBaseExecutor {
     ) external;
 }
 
-contract Omnibus_2026_12_16_tech_sync is OmnibusBase {
+contract Omnibus_2026_12_16 is OmnibusBase {
     using VoteCallsBuilderUtils for VoteCallsBuilder;
     using DualGovernanceCalls for VoteCallsBuilder;
     using ProposalCallsBuilderUtils for ProposalCallsBuilder;
@@ -198,11 +198,11 @@ contract Omnibus_2026_12_16_tech_sync is OmnibusBase {
     uint96 public constant RECOVERY_AMOUNT = 8_840_630_263_520_461_915;
 
     // Item 1.4 sets the Base gas limit for receiveFunds.
-    // 2026_12_16_tech_sync.md, item 1.4
+    // 2026_12_16.md, item 1.4
     uint64 public constant FUNDING_GAS_LIMIT = 200_000;
 
     // Item 1.5 sets the minimum gas for the messenger to queue both actions.
-    // 2026_12_16_tech_sync.md, item 1.5
+    // 2026_12_16.md, item 1.5
     uint32 public constant QUEUE_GAS_LIMIT = 1_000_000;
 
     uint256 public constant VOTE_ITEMS_COUNT = 1;

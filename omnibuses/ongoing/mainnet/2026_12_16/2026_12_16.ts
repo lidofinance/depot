@@ -44,7 +44,7 @@ import {
   ReportNotChecked,
 } from "@/src/omnibuses";
 
-// Vote inputs, copied from 2026_12_16_tech_sync.md
+// Vote inputs, copied from 2026_12_16.md
 const AGENT = "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c";
 const STRANGER = "0x0000000000000000000000000000000000000703";
 
