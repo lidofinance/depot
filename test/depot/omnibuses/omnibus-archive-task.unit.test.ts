@@ -61,9 +61,11 @@ describe("omnibus:archive", () => {
         eventLog(dualGovernance, "ProposalSubmitted", [voting.address, 15n, "Metadata"]),
         eventLog(voting, "ExecuteVote", [7n]),
       ],
+      blockNumber: 150n,
     } as TransactionReceipt;
     client.getLogsInWindows.resolves([{ transactionHash: "0x01" }] as never);
     client.getTransactionReceipt.resolves(receipt);
+    client.getChainTime.withArgs(150n).resolves(1797000671);
     sinon.stub(omnibusTaskDeps, "createRpcClient").resolves(client);
     return client;
   }
@@ -89,8 +91,25 @@ describe("omnibus:archive", () => {
     await archive();
     const archivedWrapper = await readFile(path.join(root, "archive", "mainnet", "fixture", "fixture.ts"), "utf-8");
     assert.isTrue(archivedWrapper.startsWith("// Voting outcome: Edited outcome\n"));
-    sinon.assert.calledOnceWithExactly(askVotingOutcome, "Voting outcome:", "Voting passed, all proposals are enacted");
+    sinon.assert.calledOnceWithExactly(
+      askVotingOutcome,
+      sinon.match("Is it correct? Press Enter to keep it, or edit the line first:"),
+      "Vote #7 passed & executed on Dec-11-2026 02:51:11 PM UTC, block 150; DG proposal #15 executed",
+    );
     await assert.isRejected(access(ongoing));
+  });
+
+  it("marks a cancelled DG proposal in the voting outcome", async () => {
+    chain({ open: false, executed: true, canExecute: false }, ProposalStatus.Cancelled);
+    const askVotingOutcome = sinon
+      .stub(omnibusTaskDeps, "askVotingOutcome")
+      .callsFake((_, initial) => Promise.resolve(initial));
+    await archive();
+    sinon.assert.calledOnceWithExactly(
+      askVotingOutcome,
+      sinon.match.string,
+      "Vote #7 passed & executed on Dec-11-2026 02:51:11 PM UTC, block 150; DG proposal #15 cancelled",
+    );
   });
 
   it("refuses an open vote", async () => {

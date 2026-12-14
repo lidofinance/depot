@@ -31,8 +31,7 @@ function parseWrapper(source: string) {
   return ts.createSourceFile("omnibus.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
 
-export const VOTING_OUTCOME_LABEL = "Voting outcome:";
-const VOTING_OUTCOME_PREFIX = `// ${VOTING_OUTCOME_LABEL}`;
+const VOTING_OUTCOME_PREFIX = "// Voting outcome:";
 
 /** Puts the outcome comment on the first line of the wrapper, replacing the one already recorded. */
 export function renderVotingOutcome(source: string, outcome: string): string {

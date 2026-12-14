@@ -3,24 +3,28 @@ import { setTimeout as sleep } from "node:timers/promises";
 import * as env from "@/src/common/env";
 import { KnownError } from "@/src/common/errors";
 import prompt from "@/src/common/prompt";
-import { isPinnedInLidoCluster, uploadToLidoCluster } from "@/src/ipfs/lido-cluster";
+import { readLidoClusterPinStatus, uploadToLidoCluster } from "@/src/ipfs/lido-cluster";
 import { uploadToPinata } from "@/src/ipfs/pinata";
 import { calculateCid, findServedUrl } from "@/src/ipfs/utils";
 
 const CHECK_ATTEMPTS = 10;
 const CHECK_INTERVAL_MS = 3000;
 
-/** Repeats `check` until it passes, `false` when no attempt does. */
-const waitUntil = async (check: () => Promise<boolean>) => {
-  for (let attempt = 1; attempt <= CHECK_ATTEMPTS; attempt++) {
-    if (attempt > 1) {
-      await sleep(CHECK_INTERVAL_MS);
+/** Repeats `check` until it passes; after each round of attempts asks whether to keep waiting, `false` on no. */
+const waitUntil = async (check: () => Promise<boolean>, timeoutMessage: string) => {
+  for (;;) {
+    for (let attempt = 1; attempt <= CHECK_ATTEMPTS; attempt++) {
+      if (await check()) {
+        return true;
+      }
+      if (attempt < CHECK_ATTEMPTS) {
+        await sleep(CHECK_INTERVAL_MS);
+      }
     }
-    if (await check()) {
-      return true;
+    if (!(await prompt.confirm(`${timeoutMessage} Keep waiting?`))) {
+      return false;
     }
   }
-  return false;
 };
 
 export const uploadDescription = async (name: string, description: string): Promise<void> => {
@@ -28,14 +32,19 @@ export const uploadDescription = async (name: string, description: string): Prom
   const isClusterConfigured = Boolean(env.IPFS_CLUSTER_TOKEN());
 
   console.log(`Fetching description from IPFS...`);
-  const [servedUrl, isPinnedInCluster] = await Promise.all([
+  const [servedUrl, clusterPinStatus] = await Promise.all([
     findServedUrl(calculatedCid),
-    isPinnedInLidoCluster(calculatedCid),
+    readLidoClusterPinStatus(calculatedCid),
   ]);
   // a copy served only by Pinata still needs the cluster pin
-  if (servedUrl !== undefined && (!isClusterConfigured || isPinnedInCluster)) {
+  if (servedUrl !== undefined && (!isClusterConfigured || clusterPinStatus.isPinned)) {
     console.log(`The description is already available ${servedUrl}.`);
     return;
+  }
+  if (servedUrl !== undefined) {
+    console.log(
+      `The description is served by ${servedUrl}, but the Lido IPFS cluster reports: ${clusterPinStatus.summary}`,
+    );
   }
 
   console.log(`Uploading the description to IPFS...`);
@@ -79,17 +88,12 @@ export const uploadDescription = async (name: string, description: string): Prom
     return;
   }
 
-  if (clusterCid) {
-    const isPinned = await waitUntil(() => isPinnedInLidoCluster(calculatedCid));
-    if (!isPinned) {
-      throw new KnownError(`The Lido IPFS cluster has not pinned ${calculatedCid}`);
-    }
-    console.log(`The Lido IPFS cluster pinned ${calculatedCid}`);
-  }
-
   console.log(`Description uploaded to ${uploadedTo.join(" and ")}, waiting for a gateway to serve it...`);
 
-  const isServed = await waitUntil(async () => (await findServedUrl(calculatedCid)) !== undefined);
+  const isServed = await waitUntil(
+    async () => (await findServedUrl(calculatedCid)) !== undefined,
+    `No IPFS gateway serves ${calculatedCid} yet.`,
+  );
   if (isServed) {
     console.log(`Description ${calculatedCid} is served by an IPFS gateway`);
     return;
