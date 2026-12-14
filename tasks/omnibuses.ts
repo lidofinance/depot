@@ -53,7 +53,6 @@ import {
   renderDefaultOmnibusDeployment,
   renderVoteId,
   renderVotingOutcome,
-  VOTING_OUTCOME_LABEL,
 } from "@/src/omnibuses/omnibus-deployment";
 import { readVoteExecution, readVoteMetadata, readVoteState } from "@/src/omnibuses/vote-state";
 import { createTaskRegistry, lazy } from "./define-task";
@@ -67,12 +66,6 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FORK_BLOCK_DESCRIPTION = "Fork block number; defaults to the latest block";
 const AFTER_DESCRIPTION = "Comma-separated votes applied first, in order";
 const IPFS_DESCRIPTION_PLACEHOLDER = "<!-- REPLACE:";
-const VOTING_OUTCOMES = {
-  enacted: "Voting passed, all proposals are enacted",
-  enactedWithoutProposals: "Voting passed and enacted",
-  cancelled: "Voting passed, proposal is cancelled",
-  notPassed: "Voting not passed",
-};
 
 export const omnibusTaskDeps = {
   getOmnibusesDir: () => path.resolve(__dirname, "..", "omnibuses"),
@@ -203,7 +196,7 @@ defineTask("omnibus:archive", "Move launched omnibus to archive folder")
       await assertVoteDescription(client, omnibus, voteId, vote.snapshotBlock);
       let defaultOutcome: string;
       if (vote.executed) {
-        const { proposals } = await readVoteExecution(client, voteId, vote.snapshotBlock);
+        const { executeReceipt, proposals } = await readVoteExecution(client, voteId, vote.snapshotBlock);
         const unfinished = proposals.filter(
           (proposal) => proposal.status !== ProposalStatus.Executed && proposal.status !== ProposalStatus.Cancelled,
         );
@@ -219,19 +212,26 @@ defineTask("omnibus:archive", "Move launched omnibus to archive folder")
                 `the vote finished without result`,
             ),
           );
-          defaultOutcome = VOTING_OUTCOMES.cancelled;
         } else {
           console.log(`Vote ${voteId} and its DG proposals [${proposals.map((proposal) => proposal.id)}] are executed`);
-          defaultOutcome = proposals.length > 0 ? VOTING_OUTCOMES.enacted : VOTING_OUTCOMES.enactedWithoutProposals;
         }
+        const executedAt = await formatBlockTime(client, executeReceipt.blockNumber);
+        const proposalOutcomes = proposals.map(
+          (proposal) => `DG proposal #${proposal.id} ${ProposalStatus[proposal.status].toLowerCase()}`,
+        );
+        defaultOutcome = [`Vote #${voteId} passed & executed on ${executedAt}`, ...proposalOutcomes].join("; ");
       } else if (vote.open || vote.canExecute) {
         throw new KnownError(`Vote ${voteId} is not finished: open=${vote.open}, executable=${vote.canExecute}`);
       } else {
         console.log(`Vote ${voteId} is closed without execution`);
-        defaultOutcome = VOTING_OUTCOMES.notPassed;
+        defaultOutcome = `Vote #${voteId} not passed`;
       }
 
-      const outcome = await omnibusTaskDeps.askVotingOutcome(VOTING_OUTCOME_LABEL, defaultOutcome);
+      const outcome = await omnibusTaskDeps.askVotingOutcome(
+        `Voting outcome read from the chain; it goes to the first line of ${name}.ts as "// Voting outcome: ...".\n` +
+          `Is it correct? Press Enter to keep it, or edit the line first:`,
+        defaultOutcome,
+      );
       const omnibusScriptPath = path.join(omnibusPath, `${name}.ts`);
       const source = await fs.readFile(omnibusScriptPath, "utf-8");
       await fs.writeFile(omnibusScriptPath, renderVotingOutcome(source, outcome), "utf-8");
@@ -759,6 +759,19 @@ async function readOmnibusIpfsDescriptionFile(name: string): Promise<string> {
     );
   }
   return description;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The Etherscan format the lidofinance/scripts archive uses: `Dec-20-2025 02:19:23 PM UTC, block 24054365`. */
+async function formatBlockTime(client: RpcClient, blockNumber: bigint): Promise<string> {
+  const blockTime = new Date((await client.getChainTime(blockNumber)) * 1000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const hours = blockTime.getUTCHours();
+  const date = `${MONTHS[blockTime.getUTCMonth()]}-${pad(blockTime.getUTCDate())}-${blockTime.getUTCFullYear()}`;
+  const minutesSeconds = `${pad(blockTime.getUTCMinutes())}:${pad(blockTime.getUTCSeconds())}`;
+  const time = `${pad(hours % 12 || 12)}:${minutesSeconds} ${hours < 12 ? "AM" : "PM"}`;
+  return `${date} ${time} UTC, block ${blockNumber}`;
 }
 
 /** Votes launched before `<name>.ipfs.md` was introduced have no file to compare with and are skipped. */

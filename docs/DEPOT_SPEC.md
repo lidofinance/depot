@@ -191,7 +191,7 @@ After execution, `omnibus:test` on a recent block compares the on-chain script, 
 - `isValidVoteScript(voteId)` is true and the on-chain description equals the one built from `<name>.ipfs.md`;
 - the vote is finished: enacted with every DG proposal executed or cancelled, or closed without passing.
 
-Before moving the folder it prints `Voting outcome:` with an editable line prefilled from the on-chain result (for example `Voting passed, all proposals are enacted` or `Voting not passed`); Enter accepts it as is or edited, and without a terminal the prefilled text is taken. The line is written as the `// Voting outcome: ...` comment on the first line of `<name>.ts`, so the result of every archived vote is found with one search.
+Before moving the folder it asks whether the voting outcome read from the chain is correct, on an editable line prefilled with the exact time and block of the Aragon execution and the status of each DG proposal (for example `Vote #7 passed & executed on Dec-11-2026 02:51:11 PM UTC, block 150; DG proposal #15 executed`, or `Vote #7 not passed`); Enter accepts it as is or edited, and without a terminal the prefilled text is taken. The line is written as the `// Voting outcome: ...` comment on the first line of `<name>.ts`, so the result of every archived vote is found with one search.
 
 A vote with pending DG proposals stays in `ongoing/`, where CI keeps testing it until its last effect is on chain.
 

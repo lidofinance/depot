@@ -1,4 +1,4 @@
-// Voting outcome: Voting passed, all proposals are enacted
+// Voting outcome: Vote #94 passed & executed on Dec-11-2026 01:02:00 PM UTC, block 4191716; DG proposal #49 executed
 import { assert } from "chai";
 import { rejects } from "node:assert/strict";
 import { Address, encodeErrorResult, Hex, keccak256, parseAbi, toHex } from "viem";
