@@ -62,4 +62,11 @@ function moduleStatusSet(
   return [event(stakingRouter, "StakingModuleStatusSet", [input.stakingModuleId, input.status, null])];
 }
 
-export default { moduleUpdated, moduleSharesUpdated, moduleAdded, moduleStatusSet };
+function maxTopUpPerBlockGweiSet(
+  stakingRouter: StakingRouterContract,
+  input: { maxTopUpPerBlockGwei: bigint; setBy: Address },
+): OmnibusCallEvent[] {
+  return [event(stakingRouter, "MaxTopUpPerBlockGweiSet", [input.maxTopUpPerBlockGwei, input.setBy])];
+}
+
+export default { moduleUpdated, moduleSharesUpdated, moduleAdded, moduleStatusSet, maxTopUpPerBlockGweiSet };

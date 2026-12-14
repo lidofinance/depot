@@ -53,7 +53,11 @@ export interface WriteContractOptions {
 interface TransactionData {
   to?: Address;
   data: Hex;
+  gas?: bigint;
 }
+
+// gas may depend on block.timestamp, which moves between the estimate and the mined block
+const GAS_LIMIT_MARGIN_PERCENT = 20n;
 
 // many RPCs cap eth_getLogs at 5000 blocks, both ends inclusive
 const GET_LOGS_WINDOW = 4999n;
@@ -111,14 +115,16 @@ export class RpcClient {
   >(c: contract, functionName: functionName, args: args, options: WriteContractOptions) {
     const { request } = await this.simulate(c, functionName, args, options);
 
+    // widened: viem cannot resolve the encoder overload for a generic ABI
+    const abi: Abi = c.abi;
+    const encodedFunctionName: string = functionName;
+    const data = encodeFunctionData({ abi, functionName: encodedFunctionName, args: args as unknown[] });
+    const gas = await this.#estimateGasWithMargin(options.from, { to: c.address, data });
+
     if (isLocalAccount(options.from)) {
-      // widened: viem cannot resolve the encoder overload for a generic ABI
-      const abi: Abi = c.abi;
-      const encodedFunctionName: string = functionName;
-      const data = encodeFunctionData({ abi, functionName: encodedFunctionName, args: args as unknown[] });
-      return this.#signAndSend(options.from, { to: c.address, data }, options);
+      return this.#signAndSend(options.from, { to: c.address, data, gas }, options);
     }
-    const txHash = await this.viemClient.writeContract(request);
+    const txHash = await this.viemClient.writeContract({ ...request, gas });
     return this.#waitForSuccessfulReceipt(txHash);
   }
 
@@ -169,6 +175,11 @@ export class RpcClient {
 
   getNetworkName() {
     return this.#networkName;
+  }
+
+  async #estimateGasWithMargin(from: Address | Account, { to, data }: TransactionData): Promise<bigint> {
+    const estimate = await this.viemClient.estimateGas({ account: from, to, data });
+    return estimate + (estimate * GAS_LIMIT_MARGIN_PERCENT) / 100n;
   }
 
   // the hash is printed before sending: a dropped response must not hide a transaction already in the mempool

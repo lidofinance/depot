@@ -15,14 +15,14 @@ RUN git init -q \
 LABEL org.opencontainers.image.revision="${GIT_SHA}"
 
 # Foundry is pinned with its checksum: bump it here when .foundryref changes upstream
-RUN FOUNDRY_VERSION=v1.5.1 \
+RUN FOUNDRY_VERSION=v1.9.0 \
     && case "${TARGETARCH}" in \
       amd64) JUST_ARCH=x86_64 \
         JUST_SHA256=2dec2a689872f7baf2b0a59c663463a33ac866272758d7d7c8c2b62ab5b32238 \
-        FOUNDRY_SHA256=73640b01bd9ed29fdb4965085099371f8cf0dbbec3e2086cf54564efc4dcfe88 ;; \
+        FOUNDRY_SHA256=8d17599b42e3139f1a9c171be3798c4ed8e743ae17b84cc3435e57bf2a51ae99 ;; \
       arm64) JUST_ARCH=aarch64 \
         JUST_SHA256=3cf0913a14f369dd6e927a7ba9d6c483a4d05df2cc353ed6aed593c6a50c667c \
-        FOUNDRY_SHA256=cccf28bdf202289e837a9e21ed213b2b80dc1e806e12f1717bc98a44315c331e ;; \
+        FOUNDRY_SHA256=22d3060fa83515fb901690a2c59a5f552bd41c241886195b2159562fc4947abc ;; \
       *) exit 1 ;; \
     esac \
     && if [ "$(head -n 1 .foundryref)" != "${FOUNDRY_VERSION}" ]; then \
