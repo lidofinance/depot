@@ -674,6 +674,24 @@ defineTask("omnibus:launch", "Launch the omnibus with given name")
     }),
   );
 
+defineTask("omnibus:upload-description", "Upload the IPFS description of the omnibus ahead of its launch")
+  .addPositionalArgument({ name: "name", description: "Name of the omnibus whose description to upload" })
+  .setAction(
+    lazy(async (taskArgs: { name: string }) => {
+      const { name } = taskArgs;
+      const omnibus = await loadOmnibus(name);
+      if (omnibus.voteId !== undefined) {
+        throw new KnownError(`The omnibus "${name}" is already launched: its description is fixed by the vote`);
+      }
+      const omnibusPath = await resolveOmnibusDir(name);
+      const ongoingPath = path.join(omnibusTaskDeps.getOmnibusesDir(), "ongoing", omnibus.network, name);
+      if (omnibusPath !== ongoingPath) {
+        throw new KnownError(`Only an ongoing omnibus description can be uploaded; "${name}" is at ${omnibusPath}`);
+      }
+      await omnibusTaskDeps.uploadDescription(name, await readOmnibusIpfsDescriptionFile(name));
+    }),
+  );
+
 defineTask("omnibus:pass-aragon-vote", "Adopt Aragon Vote with the given id; refuses an executed vote")
   .addPositionalArgument({ name: "networkName", description: "Network of the vote" })
   .addPositionalArgument({ name: "voteId", description: "Aragon Vote id" })
