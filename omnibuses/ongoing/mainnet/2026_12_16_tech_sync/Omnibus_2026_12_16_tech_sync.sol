@@ -208,9 +208,9 @@ contract Omnibus_2026_12_16_tech_sync is OmnibusBase {
     uint256 public constant VOTE_ITEMS_COUNT = 1;
 
     string public constant ITEM_TITLE =
-        "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
+        "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool";
     string internal constant PROPOSAL_METADATA =
-        "Decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
+        "Decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool";
 
     constructor() OmnibusBase(VOTING) {}
 
