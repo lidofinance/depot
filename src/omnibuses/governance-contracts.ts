@@ -8,6 +8,7 @@ import { Executor_ABI } from "@/abi/Executor.abi";
 import { Kernel_ABI } from "@/abi/Kernel.abi";
 import { LidoLocator_ABI } from "@/abi/LidoLocator.abi";
 import { MiniMeToken_ABI } from "@/abi/MiniMeToken.abi";
+import { OssifiableProxy_ABI } from "@/abi/OssifiableProxy.abi";
 import { TokenManager_ABI } from "@/abi/TokenManager.abi";
 import { Voting_ABI } from "@/abi/Voting.abi";
 import { Contract, contract } from "../contracts";
@@ -22,7 +23,10 @@ export type TokenManagerContract = Contract<typeof TokenManager_ABI>;
 export type MiniMeToken = Contract<typeof MiniMeToken_ABI>;
 export type DualGovernanceContract = Contract<typeof DualGovernance_ABI>;
 
-type LidoLocatorContract = Contract<typeof LidoLocator_ABI>;
+// the proxy ABI lets traces decode locator upgrades
+const LidoLocatorProxy_ABI = [...LidoLocator_ABI, ...OssifiableProxy_ABI] as const;
+
+export type LidoLocatorContract = Contract<typeof LidoLocatorProxy_ABI>;
 type KernelContract = Contract<typeof Kernel_ABI>;
 type ACLContract = Contract<typeof ACL_ABI>;
 type EVMScriptRegistryContract = Contract<typeof EVMScriptRegistry_ABI>;
@@ -87,7 +91,7 @@ export function getGovernanceContracts(network: NetworkName): GovernanceContract
     ldo: contract(MiniMeToken_ABI, addresses.ldo, "LDO"),
     kernel: contract(Kernel_ABI, addresses.kernel, "Kernel__Proxy"),
     voting: contract(Voting_ABI, addresses.voting, "Voting__Proxy"),
-    locator: contract(LidoLocator_ABI, addresses.locator, "LidoLocator__Proxy"),
+    locator: contract(LidoLocatorProxy_ABI, addresses.locator, "LidoLocator__Proxy"),
     callsScript: contract(CallsScript_ABI, addresses.callsScript, "CallsScript"),
     timelock: contract(EmergencyProtectedTimelock_ABI, addresses.timelock, "EmergencyProtectedTimelock"),
     adminExecutor: contract(Executor_ABI, addresses.adminExecutor, "AdminExecutor"),

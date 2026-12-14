@@ -355,12 +355,10 @@ describe("AccountingOracle negative acceptance", function () {
       },
       { from: stranger },
     );
+    const lastProcessingRefSlot = await client.read(oracle, "getLastProcessingRefSlot");
     await expectRevert(
       client.simulate(oracle, "setConsensusContract", [olderConsensusMock], { from: agent }),
-      customError("InitialRefSlotCannotBeLessThanProcessingOne(uint256,uint256)", [
-        13n,
-        await client.read(oracle, "getLastProcessingRefSlot"),
-      ]),
+      customError("InitialRefSlotCannotBeLessThanProcessingOne(uint256,uint256)", [13n, lastProcessingRefSlot]),
     );
   });
 

@@ -11,7 +11,7 @@ import type { NetworkName } from "@/src/network";
 export const SUITE_NETWORKS: Record<RepositorySuite, readonly NetworkName[]> = {
   core: ["mainnet", "hoodi"],
   "dual-governance": ["mainnet"],
-  "staking-modules": ["mainnet"],
+  "staking-modules": ["mainnet", "hoodi"],
   scripts: ["mainnet"],
   stonks: ["mainnet"],
 };
@@ -81,20 +81,26 @@ const runDgTests = async () => {
   await runTestsFromRepo(repo, imageTag, cmd, config);
 };
 
-const runStakingModulesTests = async () => {
+const STAKING_MODULES_DEPLOYMENTS: Partial<Record<NetworkName, string[]>> = {
+  mainnet: ["./artifacts/mainnet/csm/upgrade-v3-mainnet.json", "./artifacts/mainnet/curated/deploy-mainnet.json"],
+  hoodi: [
+    "./artifacts/hoodi/csm/upgrade-v3-hoodi.json",
+    "./artifacts/hoodi/csm0x02/deploy-hoodi.json",
+    "./artifacts/hoodi/curated/deploy-hoodi.json",
+  ],
+};
+
+const runStakingModulesTests = async (network: NetworkName) => {
   const repo = "staking-modules";
   const cmd = ["just", "test-integration"];
   const imageTag = await buildRepo(repo, REPO_BRANCHES[repo]());
-  const deployments = [
-    "./artifacts/mainnet/csm/upgrade-v3-mainnet.json",
-    "./artifacts/mainnet/curated/deploy-mainnet.json",
-  ];
+  const deployments = STAKING_MODULES_DEPLOYMENTS[network] ?? [];
 
   for (const [instance, deployment] of deployments.entries()) {
     const config: ContainerCreateOptions = {
       Env: [
         `RPC_URL=${getDockerLocalRpcUrl()}`,
-        "CHAIN=mainnet",
+        `CHAIN=${network}`,
         "FOUNDRY_PROFILE=ci_quick",
         `DEPLOY_CONFIG=${deployment}`,
       ],
