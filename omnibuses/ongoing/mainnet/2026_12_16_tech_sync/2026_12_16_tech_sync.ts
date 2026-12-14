@@ -74,8 +74,10 @@ const CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE =
 const PREVIOUS_CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 93_375n;
 const CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 148_275n;
 
+const DUAL_GOVERNANCE = "0xC1db28B3301331277e307FDCfF8DE28242A4486E";
+const PROPOSAL_CALLDATA_HASH = "0x85a86ada7881085beba497268e6cf4d62632175282540dbe71ab3f0bd3d1918f";
 const ITEM_TITLE =
-  "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4 and raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day";
+  "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
 
 // Bridge provider contracts that log inside `forwardMessage`. The description does not name them:
 // they are the emitters observed in the fork receipt, in the order of the a.DI adapters of BNB.
@@ -928,10 +930,7 @@ function isConfirmationsUpdate(actionsSet: ActionsSet): boolean {
   );
 }
 
-// Item 2. The calldata hash includes the complete failed CCIP message, all four values and the DG metadata.
-const RECOVERY_TITLE =
-  "Submit a Dual Governance proposal to return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
-const RECOVERY_CALLDATA_HASH = "0x79cf292133e95ee69255300ae444c9a24450361d933f55c5ff81f12f15333303";
+// Items 1.2–1.5 recover the failed CCIP transfer and send the funds and instructions to Base.
 const MESSAGE_ID = "0x190921b5f374b37a7b19fb7826c31969780ef42cd3922f14b285d4a45a364727";
 const FAILED_MESSAGE_HASH = "0x63b94c1d40b101116985e7765891aab744b9f51e734b376581d36004c26c73cc";
 const CLEARED_MESSAGE_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000";
@@ -1100,16 +1099,16 @@ async function checkRecovery(
     args: [nonce, AGENT, BASE_EXECUTOR, 0n, BigInt(QUEUE_GAS_LIMIT), baseQueue],
   });
   const relayGas = await client.read(messenger, "baseGas", [baseQueue, QUEUE_GAS_LIMIT]);
-  proposal.call(0, [
+  proposal.call(1, [
     event(weth, "Transfer", [RECEIVER, DG_EXECUTOR, RECOVERY_AMOUNT]),
     event(receiver, "TokensRecovered", [MESSAGE_ID]),
     event(agent, "Execute", [DG_EXECUTOR, RECEIVER, 0n, checkRecoveryData]),
   ]);
-  proposal.call(1, [
+  proposal.call(2, [
     event(executor, "ETHReceived", [ETHEREUM_WETH, RECOVERY_AMOUNT]),
     event(weth, "Withdrawal", [DG_EXECUTOR, RECOVERY_AMOUNT]),
   ]);
-  proposal.call(2, [
+  proposal.call(3, [
     event(portal, "TransactionDeposited", [
       baseAlias(DG_EXECUTOR),
       BASE_EXECUTOR,
@@ -1117,7 +1116,7 @@ async function checkRecovery(
       depositData(RECOVERY_AMOUNT, FUNDING_GAS_LIMIT, funding),
     ]),
   ]);
-  proposal.call(3, [
+  proposal.call(4, [
     event(portal, "TransactionDeposited", [
       baseAlias(BASE_L1_MESSENGER),
       BASE_L2_MESSENGER,
@@ -1378,14 +1377,14 @@ export default Omnibus.create({
     assert.isTrue(before.receiverWeth >= RECOVERY_AMOUNT);
     const { voteEvents, voteId } = await passOmnibus();
     voteEvents.item(ITEM_TITLE);
-    voteEvents.item(RECOVERY_TITLE);
     const { script } = await readVoteState(client, voteId);
     const { calls } = EvmScriptParser.decode(script);
-    assert.lengthOf(calls, 2);
-    assert.equal(keccak256(calls[1].calldata), RECOVERY_CALLDATA_HASH);
+    assert.lengthOf(calls, 1);
+    assert.isTrue(isAddressEqual(calls[0].address, DUAL_GOVERNANCE));
+    assert.equal(keccak256(calls[0].calldata), PROPOSAL_CALLDATA_HASH);
     assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
 
-    // Voting submits both proposals without consuming the failed message or moving funds.
+    // Voting submits the proposal without consuming the failed message or moving funds.
     assert.deepEqual(await recoveryState(client), before);
     await checkStateBeforeProposal(client);
   },
@@ -1438,8 +1437,8 @@ export default Omnibus.create({
     const beforeRecovery = await recoveryState(client);
     assert.equal(beforeRecovery.failedHash, FAILED_MESSAGE_HASH);
     const {
-      proposalEvents: [proposal, recoveryProposal],
-      executeReceipts: [proposalReceipt, recoveryReceipt],
+      proposalEvents: [proposal],
+      executeReceipts: [proposalReceipt],
     } = await passProposals();
     proposal.call(0, [
       [event(contracts.tokenRateNotifier, "ObserverRemoved", [OP_STACK_TOKEN_RATE_PUSHER, pusherBefore.kind])],
@@ -1498,10 +1497,10 @@ export default Omnibus.create({
       }),
     ]);
 
-    await checkRecovery(client, recoveryProposal, beforeRecovery);
+    await checkRecovery(client, proposal, beforeRecovery);
     // Exercise the historical lookup used once the vote is live, starting at the local execution block.
-    const [, relay] = baseDeposits(recoveryReceipt);
-    assert.equal(await recoveryRelayHash(client, recoveryReceipt.blockNumber), keccak256(relay.data));
+    const [, relay] = baseDeposits(proposalReceipt);
+    assert.equal(await recoveryRelayHash(client, proposalReceipt.blockNumber), keccak256(relay.data));
 
     // Only the pusher left the observers.
     assert.deepEqual(
@@ -1530,7 +1529,7 @@ export default Omnibus.create({
 
     await checkBnbDeliveryOnFork(readForwardedTransaction(proposalReceipt), notChecked);
     await withL2Fork("base", "Base delivery and execution of the OraclePool recovery", notChecked, (base) =>
-      deliverAndExecuteOnBase(base, recoveryReceipt),
+      deliverAndExecuteOnBase(base, proposalReceipt),
     );
   },
 

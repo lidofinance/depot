@@ -79,11 +79,11 @@ contract Omnibus_2026_12_16_tech_sync is OmnibusBase {
     // https://docs.lido.fi/deployed-contracts/#dao-contracts
     address public constant VOTING = 0x2e59A20f205bB85a89C53f1936454680651E618e;
 
-    // The vote submits both proposals to the mainnet Dual Governance contract.
+    // The vote submits one proposal to the mainnet Dual Governance contract.
     // https://docs.lido.fi/deployed-contracts/#dual-governance
     address public constant DUAL_GOVERNANCE = 0xC1db28B3301331277e307FDCfF8DE28242A4486E;
 
-    // The mainnet Aragon Agent forwards item 1 and executes the two privileged calls in item 2.
+    // The mainnet Aragon Agent forwards item 1.1 and executes items 1.2 and 1.5.
     // https://docs.lido.fi/deployed-contracts/#dao-contracts
     address public constant AGENT = 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c;
 
@@ -197,85 +197,34 @@ contract Omnibus_2026_12_16_tech_sync is OmnibusBase {
     // https://etherscan.io/tx/0xeb9a31b31c4ba5f85db55ddff35c783045587c1bb9d4b84e5fd177bdb332053f
     uint96 public constant RECOVERY_AMOUNT = 8_840_630_263_520_461_915;
 
-    // Item 2.3 sets the Base gas limit for receiveFunds.
-    // 2026_12_16_tech_sync.md, item 2.3
+    // Item 1.4 sets the Base gas limit for receiveFunds.
+    // 2026_12_16_tech_sync.md, item 1.4
     uint64 public constant FUNDING_GAS_LIMIT = 200_000;
 
-    // Item 2.4 sets the minimum gas for the messenger to queue both actions.
-    // 2026_12_16_tech_sync.md, item 2.4
+    // Item 1.5 sets the minimum gas for the messenger to queue both actions.
+    // 2026_12_16_tech_sync.md, item 1.5
     uint32 public constant QUEUE_GAS_LIMIT = 1_000_000;
 
-    uint256 public constant VOTE_ITEMS_COUNT = 2;
+    uint256 public constant VOTE_ITEMS_COUNT = 1;
 
     string public constant ITEM_TITLE =
-        "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4 and raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day";
+        "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
     string internal constant PROPOSAL_METADATA =
-        "Decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4 and raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day";
-
-    string public constant RECOVERY_TITLE =
-        "Submit a Dual Governance proposal to return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
-    string internal constant RECOVERY_METADATA =
-        "Return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
+        "Decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
 
     constructor() OmnibusBase(VOTING) {}
 
     function getOmnibusCalls() public pure override returns (VoteCall[] memory) {
         return VoteCallsBuilderUtils.create(VOTE_ITEMS_COUNT)
-            .submitProposal(
-                ITEM_TITLE,
-                PROPOSAL_METADATA,
-                DUAL_GOVERNANCE,
-                ProposalCallsBuilderUtils.create(1)
-                    .forward(
-                        "Forward calls on Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
-                        AGENT,
-                        ForwardedCallsBuilderUtils.create(5)
-                            .directCall(
-                                "Remove observer OpStackTokenRatePusher 0xd54c1c6413caac3477AC14b2a80D5398E3c32FfE from TokenRateNotifier 0xbe05d12Fd10919F1881125006523452F6aFF791b",
-                                TOKEN_RATE_NOTIFIER,
-                                abi.encodeCall(ITokenRateNotifier.removeObserver, (OP_STACK_TOKEN_RATE_PUSHER))
-                            )
-                            .directCall(
-                                "Forward message to BNB (chain ID = 56) a.DI CrossChainExecutor 0x8E5175D17f74d1D512de59b2f5d5A5d8177A123d with gas limit of 1,200,000 from Ethereum a.DI CrossChainController 0x93559892D3C7F66DE4570132d68b69BD3c369A7C: \"set the required confirmations for messages from Ethereum (chain ID = 1) to 2 on BNB a.DI CrossChainController 0x40C4464fCa8caCd550C33B39d674fC257966022F\"",
-                                ETHEREUM_CROSS_CHAIN_CONTROLLER,
-                                abi.encodeCall(
-                                    ICrossChainController.forwardMessage,
-                                    (
-                                        BNB_CHAIN_ID,
-                                        BNB_CROSS_CHAIN_EXECUTOR,
-                                        BNB_MESSAGE_GAS_LIMIT,
-                                        _updateBnbConfirmationsMessage()
-                                    )
-                                )
-                            )
-                            .grantRole(
-                                "Temporarily grant CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE 0x66104568a23709e40729cd6c0b4b24e296898510ab1a757d8d76d8b7bb8ddcab to Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c on OracleReportSanityChecker 0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9",
-                                ORACLE_REPORT_SANITY_CHECKER,
-                                CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set ConsolidationEthAmountPerDayLimit to 148275 on OracleReportSanityChecker 0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9",
-                                ORACLE_REPORT_SANITY_CHECKER,
-                                abi.encodeCall(
-                                    IOracleReportSanityChecker.setConsolidationEthAmountPerDayLimit,
-                                    (CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT)
-                                )
-                            )
-                            .revokeRole(
-                                "Revoke CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE 0x66104568a23709e40729cd6c0b4b24e296898510ab1a757d8d76d8b7bb8ddcab from Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c on OracleReportSanityChecker 0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9",
-                                ORACLE_REPORT_SANITY_CHECKER,
-                                CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
-                                AGENT
-                            )
-                    )
-            )
-            .submitProposal(RECOVERY_TITLE, RECOVERY_METADATA, DUAL_GOVERNANCE, _baseRecovery())
+            .submitProposal(ITEM_TITLE, PROPOSAL_METADATA, DUAL_GOVERNANCE, _proposalCalls())
             .getCalls();
     }
 
-    function _baseRecovery() private pure returns (ProposalCallsBuilder memory) {
-        return ProposalCallsBuilderUtils.create(4)
+    function _proposalCalls() private pure returns (ProposalCallsBuilder memory) {
+        return ProposalCallsBuilderUtils.create(5)
+            .forward(
+                "Forward calls on Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c", AGENT, _forwardedCalls()
+            )
             .executeCall(
                 "Recover 8.840630263520461915 WETH from LidoCustomReceiver 0x6F357d53d6bE3238180316BA5F8f11467e164588 to DG Admin Executor 0x23E0B465633FF5178808F4A75186E2F2F9537021 through Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
                 AGENT,
@@ -309,6 +258,43 @@ contract Omnibus_2026_12_16_tech_sync is OmnibusBase {
                 BASE_L1_MESSENGER,
                 0,
                 abi.encodeCall(IBaseMessenger.sendMessage, (BASE_EXECUTOR, _baseQueue(), QUEUE_GAS_LIMIT))
+            );
+    }
+
+    function _forwardedCalls() private pure returns (ForwardedCallsBuilder memory) {
+        return ForwardedCallsBuilderUtils.create(5)
+            .directCall(
+                "Remove observer OpStackTokenRatePusher 0xd54c1c6413caac3477AC14b2a80D5398E3c32FfE from TokenRateNotifier 0xbe05d12Fd10919F1881125006523452F6aFF791b",
+                TOKEN_RATE_NOTIFIER,
+                abi.encodeCall(ITokenRateNotifier.removeObserver, (OP_STACK_TOKEN_RATE_PUSHER))
+            )
+            .directCall(
+                "Forward message to BNB (chain ID = 56) a.DI CrossChainExecutor 0x8E5175D17f74d1D512de59b2f5d5A5d8177A123d with gas limit of 1,200,000 from Ethereum a.DI CrossChainController 0x93559892D3C7F66DE4570132d68b69BD3c369A7C: \"set the required confirmations for messages from Ethereum (chain ID = 1) to 2 on BNB a.DI CrossChainController 0x40C4464fCa8caCd550C33B39d674fC257966022F\"",
+                ETHEREUM_CROSS_CHAIN_CONTROLLER,
+                abi.encodeCall(
+                    ICrossChainController.forwardMessage,
+                    (BNB_CHAIN_ID, BNB_CROSS_CHAIN_EXECUTOR, BNB_MESSAGE_GAS_LIMIT, _updateBnbConfirmationsMessage())
+                )
+            )
+            .grantRole(
+                "Temporarily grant CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE 0x66104568a23709e40729cd6c0b4b24e296898510ab1a757d8d76d8b7bb8ddcab to Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c on OracleReportSanityChecker 0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9",
+                ORACLE_REPORT_SANITY_CHECKER,
+                CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
+                AGENT
+            )
+            .directCall(
+                "Set ConsolidationEthAmountPerDayLimit to 148275 on OracleReportSanityChecker 0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9",
+                ORACLE_REPORT_SANITY_CHECKER,
+                abi.encodeCall(
+                    IOracleReportSanityChecker.setConsolidationEthAmountPerDayLimit,
+                    (CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT)
+                )
+            )
+            .revokeRole(
+                "Revoke CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE 0x66104568a23709e40729cd6c0b4b24e296898510ab1a757d8d76d8b7bb8ddcab from Aragon Agent 0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c on OracleReportSanityChecker 0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9",
+                ORACLE_REPORT_SANITY_CHECKER,
+                CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
+                AGENT
             );
     }
 
