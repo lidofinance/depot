@@ -75,9 +75,9 @@ const PREVIOUS_CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 93_375n;
 const CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 148_275n;
 
 const DUAL_GOVERNANCE = "0xC1db28B3301331277e307FDCfF8DE28242A4486E";
-const PROPOSAL_CALLDATA_HASH = "0x85a86ada7881085beba497268e6cf4d62632175282540dbe71ab3f0bd3d1918f";
+const PROPOSAL_CALLDATA_HASH = "0xa95c82eb4e66337b9b9d6dc826306ccd775d1dd550037900f297eca65c1bf6e9";
 const ITEM_TITLE =
-  "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
+  "Submit a Dual Governance proposal to decouple Optimism stETH rate updates from oracle reports, lower BNB Chain a.DI bridge confirmations threshold from 3/4 to 2/4, raise Accounting Oracle consolidation sanity limit from 93,375 to 148,275 ETH per day, and return 8.840630263520461915 WETH to the Base OraclePool";
 
 // Bridge provider contracts that log inside `forwardMessage`. The description does not name them:
 // they are the emitters observed in the fork receipt, in the order of the a.DI adapters of BNB.
