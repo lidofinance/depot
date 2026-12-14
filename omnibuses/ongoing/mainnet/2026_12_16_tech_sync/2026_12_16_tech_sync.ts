@@ -4,7 +4,10 @@ import {
   Address,
   concat,
   decodeAbiParameters,
+  decodeFunctionData,
   encodeAbiParameters,
+  encodeFunctionData,
+  encodePacked,
   getAbiItem,
   Hex,
   isAddressEqual,
@@ -15,18 +18,31 @@ import {
   parseEventLogs,
   toFunctionSelector,
   TransactionReceipt,
+  slice,
 } from "viem";
 
 import { AccessControl_ABI } from "@/abi/AccessControl.abi";
+import { Agent_ABI } from "@/abi/Agent.abi";
 import { CrossChainController_ABI } from "@/abi/CrossChainController.abi";
 import { CrossChainExecutor_ABI } from "@/abi/CrossChainExecutor.abi";
+import { ERC20_ABI } from "@/abi/ERC20.abi";
+import { Executor_ABI } from "@/abi/Executor.abi";
 import { Lido_ABI } from "@/abi/Lido.abi";
 import { OracleReportSanityChecker_ABI } from "@/abi/OracleReportSanityChecker.abi";
 import { StakingRouter_ABI } from "@/abi/StakingRouter.abi";
 import { TokenRateNotifier_ABI } from "@/abi/TokenRateNotifier.abi";
+import { EvmScriptParser } from "@/src/aragon-votes-tools";
 import { contract } from "@/src/contracts";
 import { connectL2, DevRpcClient, L2NetworkName, RpcClient, withL2Fork } from "@/src/network";
-import { event, expectedEvents as ev, LogCollector, Omnibus, ReportNotChecked } from "@/src/omnibuses";
+import {
+  event,
+  expectedEvents as ev,
+  LogCollector,
+  Omnibus,
+  ProposalEvents,
+  readVoteState,
+  ReportNotChecked,
+} from "@/src/omnibuses";
 
 // Vote inputs, copied from 2026_12_16_tech_sync.md
 const AGENT = "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c";
@@ -912,13 +928,434 @@ function isConfirmationsUpdate(actionsSet: ActionsSet): boolean {
   );
 }
 
-const DEPLOYED_OMNIBUS_ADDRESS = "0x59780a4Ccb38E2b2a5A2E96C1A67A5832B276359";
+// Item 2. The calldata hash includes the complete failed CCIP message, all four values and the DG metadata.
+const RECOVERY_TITLE =
+  "Submit a Dual Governance proposal to return 8.840630263520461915 WETH to the Base OraclePool via the Base Governance Bridge Executor";
+const RECOVERY_CALLDATA_HASH = "0x79cf292133e95ee69255300ae444c9a24450361d933f55c5ff81f12f15333303";
+const MESSAGE_ID = "0x190921b5f374b37a7b19fb7826c31969780ef42cd3922f14b285d4a45a364727";
+const FAILED_MESSAGE_HASH = "0x63b94c1d40b101116985e7765891aab744b9f51e734b376581d36004c26c73cc";
+const CLEARED_MESSAGE_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000";
+// MessageFailed, log 230 of https://etherscan.io/tx/0xeb9a31b31c4ba5f85db55ddff35c783045587c1bb9d4b84e5fd177bdb332053f
+const FAILED_MESSAGE_BLOCK = 26_610_074n;
+const RECOVERY_AMOUNT = 8_840_630_263_520_461_915n;
+const DG_EXECUTOR = "0x23E0B465633FF5178808F4A75186E2F2F9537021";
+const RECEIVER = "0x6F357d53d6bE3238180316BA5F8f11467e164588";
+const ETHEREUM_WETH = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2";
+const BASE_PORTAL = "0x49048044D57e1C92A77f79988d21Fa8fAF74E97e";
+const BASE_L1_MESSENGER = "0x866E82a600A1414e583f7F13623F1aC5d58b0Afa";
+// https://docs.base.org/specifications/reference/base-contracts
+const BASE_L2_MESSENGER = "0x4200000000000000000000000000000000000007";
+const BASE_EXECUTOR = "0x0E37599436974a25dDeEdF795C848d30Af46eaCF";
+const BASE_WETH = "0x4200000000000000000000000000000000000006";
+const BASE_ORACLE_POOL = "0xac143bF41BBA4a8014b4Ef5a5F46b39a36AE40A8";
+const FUNDING_GAS_LIMIT = 200_000n;
+const QUEUE_GAS_LIMIT = 1_000_000;
+
+const BASE_SENDER = "0x328de900860816d29D1367F6903a24D8ed40C997";
+// https://docs.lido.fi/deployed-contracts/#base-part
+const BASE_WSTETH = "0xc1CBa3fCea344f92D9239c08C0568f6F2F0ee452";
+// https://docs.lido.fi/deployed-contracts/#ccip-direct-staking-base-l2
+const BASE_CRE_RECEIVER = "0x09BdB4E8BA68d245DCb1c6fbEb1e4f13b57cc69A";
+const BASE_SYNC_TRIGGER = "0x871a5cddE9813627Ff37A2895A0c9B117A664622";
+
+// CCIPDefensiveReceiverUpgradeable and the Base bridge interfaces used by the recovery package.
+const recovery = {
+  agent: contract(Agent_ABI, AGENT, "Agent"),
+  executor: contract(Executor_ABI, DG_EXECUTOR, "AdminExecutor"),
+  receiver: contract(
+    parseAbi([
+      "function getFailedMessageHash(bytes32 messageId) view returns (bytes32)",
+      "event TokensRecovered(bytes32 indexed messageId)",
+    ]),
+    RECEIVER,
+    "LidoCustomReceiver",
+  ),
+  weth: contract(
+    [...ERC20_ABI, ...parseAbi(["event Withdrawal(address indexed src, uint256 wad)"])],
+    ETHEREUM_WETH,
+    "WETH",
+  ),
+  portal: contract(rateObservers.optimismPortal.abi, BASE_PORTAL, "Base OptimismPortal"),
+  messenger: contract(
+    [
+      ...rateObservers.optimismMessenger.abi,
+      ...parseAbi([
+        "function PORTAL() view returns (address)",
+        "function OTHER_MESSENGER() view returns (address)",
+        "function messageNonce() view returns (uint256)",
+        "function baseGas(bytes message, uint32 minGasLimit) view returns (uint64)",
+        "function sendMessage(address target, bytes message, uint32 minGasLimit) payable",
+      ]),
+    ],
+    BASE_L1_MESSENGER,
+    "Base L1CrossDomainMessenger",
+  ),
+};
+
+// Both executors implement IExecutorBase. Base's OptimismBridgeExecutor also exposes queue directly.
+const baseExecutorAbi = [
+  ...CrossChainExecutor_ABI,
+  ...parseAbi(["function queue(address[], uint256[], string[], bytes[], bool[])"]),
+] as const;
+const baseWethAbi = [
+  ...ERC20_ABI,
+  ...parseAbi(["function deposit() payable", "event Deposit(address indexed dst, uint256 wad)"]),
+] as const;
+const baseActions = [
+  [BASE_WETH, BASE_WETH],
+  [RECOVERY_AMOUNT, 0n],
+  ["", ""],
+  [
+    encodeFunctionData({ abi: baseWethAbi, functionName: "deposit" }),
+    encodeFunctionData({ abi: baseWethAbi, functionName: "transfer", args: [BASE_ORACLE_POOL, RECOVERY_AMOUNT] }),
+  ],
+  [false, false],
+] as const;
+const baseQueue = encodeFunctionData({ abi: baseExecutorAbi, functionName: "queue", args: baseActions });
+
+const baseContracts = {
+  executor: contract(baseExecutorAbi, BASE_EXECUTOR, "Base Governance Bridge Executor"),
+  messenger: contract(
+    parseAbi([
+      "event RelayedMessage(bytes32 indexed msgHash)",
+      "function OTHER_MESSENGER() view returns (address)",
+      "function successfulMessages(bytes32) view returns (bool)",
+      "function failedMessages(bytes32) view returns (bool)",
+    ]),
+    BASE_L2_MESSENGER,
+    "Base L2CrossDomainMessenger",
+  ),
+  weth: contract(baseWethAbi, BASE_WETH, "Base WETH"),
+  wsteth: contract(ERC20_ABI, BASE_WSTETH, "Base wstETH"),
+  sender: contract(parseAbi(["function getOraclePool() view returns (address)"]), BASE_SENDER, "Base CustomSender"),
+  pool: contract(parseAbi(["function TOKEN_IN() view returns (address)"]), BASE_ORACLE_POOL, "Base OraclePool"),
+  cre: contract(
+    parseAbi(["function isCallAllowed(address,bytes4) view returns (bool)"]),
+    BASE_CRE_RECEIVER,
+    "Base CRE Receiver",
+  ),
+  trigger: contract(
+    parseAbi([
+      "function getForwarder() view returns (address)",
+      "function getDelay() view returns (uint48)",
+      "function getAmounts() view returns (uint128,uint128)",
+      "function getLastExecution() view returns (uint48)",
+    ]),
+    BASE_SYNC_TRIGGER,
+    "Base SyncTrigger",
+  ),
+};
+
+async function recoveryState(client: DevRpcClient) {
+  const [failedHash, receiverWeth, executorWeth, executorEth, wethBacking, nonce] = await Promise.all([
+    client.read(recovery.receiver, "getFailedMessageHash", [MESSAGE_ID]),
+    client.read(recovery.weth, "balanceOf", [RECEIVER]),
+    client.read(recovery.weth, "balanceOf", [DG_EXECUTOR]),
+    client.getBalance(DG_EXECUTOR),
+    // Check the ETH released by WETH. The portal can hold the deposit itself or forward it to a lockbox.
+    client.getBalance(ETHEREUM_WETH),
+    client.read(recovery.messenger, "messageNonce", []),
+  ]);
+  return { failedHash, receiverWeth, executorWeth, executorEth, wethBacking, nonce };
+}
+
+// The portal aliases L1 contract senders and packs mint, value, gas limit, creation flag and input.
+function baseAlias(sender: Address) {
+  const offset = 0x1111000000000000000000000000000000001111n;
+  return numberToHex(BigInt.asUintN(160, BigInt(sender) + offset), { size: 20 });
+}
+
+function depositData(amount: bigint, gas: bigint, data: Hex) {
+  return encodePacked(["uint256", "uint256", "uint64", "bool", "bytes"], [amount, amount, gas, false, data]);
+}
+
+// The receiver keys the recovery by the hash of the complete tuple, including the original gross amount.
+function checkRecoveryData(data: Hex) {
+  const abi = parseAbi(["function recoverTokens((bytes32,uint64,bytes,bytes,(address,uint256)[]),address)"]);
+  const {
+    args: [message, recipient],
+  } = decodeFunctionData({ abi, data });
+  assert.equal(recipient, DG_EXECUTOR);
+  assert.equal(keccak256(encodeAbiParameters([abi[0].inputs[0]], [message])), FAILED_MESSAGE_HASH);
+}
+
+async function checkRecovery(
+  client: DevRpcClient,
+  proposal: ProposalEvents,
+  before: Awaited<ReturnType<typeof recoveryState>>,
+) {
+  const { agent, executor, receiver, weth, portal, messenger } = recovery;
+  assert.equal(await client.read(messenger, "PORTAL", []), BASE_PORTAL);
+  assert.equal(await client.read(messenger, "OTHER_MESSENGER", []), BASE_L2_MESSENGER);
+  const { nonce } = before;
+  const funding = encodeFunctionData({ abi: baseExecutorAbi, functionName: "receiveFunds" });
+  const send = encodeFunctionData({
+    abi: messenger.abi,
+    functionName: "sendMessage",
+    args: [BASE_EXECUTOR, baseQueue, QUEUE_GAS_LIMIT],
+  });
+  const relay = encodeFunctionData({
+    abi: parseAbi(["function relayMessage(uint256,address,address,uint256,uint256,bytes) payable"]),
+    functionName: "relayMessage",
+    args: [nonce, AGENT, BASE_EXECUTOR, 0n, BigInt(QUEUE_GAS_LIMIT), baseQueue],
+  });
+  const relayGas = await client.read(messenger, "baseGas", [baseQueue, QUEUE_GAS_LIMIT]);
+  proposal.call(0, [
+    event(weth, "Transfer", [RECEIVER, DG_EXECUTOR, RECOVERY_AMOUNT]),
+    event(receiver, "TokensRecovered", [MESSAGE_ID]),
+    event(agent, "Execute", [DG_EXECUTOR, RECEIVER, 0n, checkRecoveryData]),
+  ]);
+  proposal.call(1, [
+    event(executor, "ETHReceived", [ETHEREUM_WETH, RECOVERY_AMOUNT]),
+    event(weth, "Withdrawal", [DG_EXECUTOR, RECOVERY_AMOUNT]),
+  ]);
+  proposal.call(2, [
+    event(portal, "TransactionDeposited", [
+      baseAlias(DG_EXECUTOR),
+      BASE_EXECUTOR,
+      0n,
+      depositData(RECOVERY_AMOUNT, FUNDING_GAS_LIMIT, funding),
+    ]),
+  ]);
+  proposal.call(3, [
+    event(portal, "TransactionDeposited", [
+      baseAlias(BASE_L1_MESSENGER),
+      BASE_L2_MESSENGER,
+      0n,
+      depositData(0n, relayGas, relay),
+    ]),
+    event(messenger, "SentMessage", [BASE_EXECUTOR, AGENT, baseQueue, nonce, BigInt(QUEUE_GAS_LIMIT)]),
+    event(messenger, "SentMessageExtension1", [AGENT, 0n]),
+    event(agent, "Execute", [DG_EXECUTOR, BASE_L1_MESSENGER, 0n, send]),
+  ]);
+
+  assert.deepEqual(await recoveryState(client), {
+    ...before,
+    failedHash: CLEARED_MESSAGE_HASH,
+    receiverWeth: before.receiverWeth - RECOVERY_AMOUNT,
+    wethBacking: before.wethBacking - RECOVERY_AMOUNT,
+    nonce: nonce + 1n,
+  });
+}
+
+// OP deposits pack mint, value, gas, creation flag and calldata. Replay the actual portal logs in order.
+function baseDeposits(receipt: TransactionReceipt) {
+  const deposits = parseEventLogs({
+    abi: recovery.portal.abi,
+    eventName: "TransactionDeposited",
+    logs: receipt.logs,
+  }).filter(({ address }) => isAddressEqual(address, BASE_PORTAL));
+  assert.lengthOf(deposits, 2, "Funding and relay deposits");
+  return deposits.map(({ args: { from, to, version, opaqueData } }, i) => {
+    assert.equal(version, 0n);
+    assert.isTrue(isAddressEqual(from, baseAlias(i === 0 ? DG_EXECUTOR : BASE_L1_MESSENGER)));
+    assert.isTrue(isAddressEqual(to, i === 0 ? BASE_EXECUTOR : BASE_L2_MESSENGER));
+    const mint = BigInt(slice(opaqueData, 0, 32));
+    const value = BigInt(slice(opaqueData, 32, 64));
+    assert.equal(mint, i === 0 ? RECOVERY_AMOUNT : 0n);
+    assert.equal(value, mint);
+    assert.equal(slice(opaqueData, 72, 73), "0x00");
+    return { from, to, value, gas: BigInt(slice(opaqueData, 64, 72)), data: slice(opaqueData, 73) };
+  });
+}
+
+async function deliverDeposit(client: DevRpcClient<L2NetworkName>, deposit: ReturnType<typeof baseDeposits>[number]) {
+  const { from, ...transaction } = deposit;
+  // Stand in for the L1 alias credited with the mint. Extra ETH pays local transaction fees.
+  await client.impersonate(from, deposit.value + ETHER);
+  try {
+    const hash = await client.viemClient.sendTransaction({
+      account: from,
+      chain: client.viemClient.chain,
+      ...transaction,
+    });
+    const receipt = await client.getTransactionReceipt({ hash });
+    assert.equal(receipt.status, "success");
+    return receipt;
+  } finally {
+    await client.stopImpersonating(from);
+  }
+}
+
+async function baseRecoveryState(client: RpcClient<L2NetworkName>) {
+  const { weth, wsteth, trigger, cre } = baseContracts;
+  const [
+    executorEth,
+    executorWeth,
+    messengerEth,
+    poolWeth,
+    poolWsteth,
+    allowed,
+    forwarder,
+    delay,
+    amounts,
+    lastExecution,
+  ] = await Promise.all([
+    client.getBalance(BASE_EXECUTOR),
+    client.read(weth, "balanceOf", [BASE_EXECUTOR]),
+    client.getBalance(BASE_L2_MESSENGER),
+    client.read(weth, "balanceOf", [BASE_ORACLE_POOL]),
+    client.read(wsteth, "balanceOf", [BASE_ORACLE_POOL]),
+    client.read(cre, "isCallAllowed", [BASE_SYNC_TRIGGER, toFunctionSelector("triggerSync()")]),
+    client.read(trigger, "getForwarder", []),
+    client.read(trigger, "getDelay", []),
+    client.read(trigger, "getAmounts", []),
+    client.read(trigger, "getLastExecution", []),
+  ]);
+  return {
+    executorEth,
+    executorWeth,
+    messengerEth,
+    poolWeth,
+    poolWsteth,
+    allowed,
+    forwarder,
+    delay,
+    amounts,
+    lastExecution,
+  };
+}
+
+// The executor records actions independently of the messenger. Match the full queue calldata.
+// On live Base the pool can spend its WETH again after execution.
+async function readBaseDelivery(client: RpcClient<L2NetworkName>, relayHash: Hex) {
+  const { executor, messenger } = baseContracts;
+  if (!(await client.read(messenger, "successfulMessages", [relayHash]))) {
+    assert.isFalse(await client.read(messenger, "failedMessages", [relayHash]), "Base queue relay failed");
+    return { status: "not delivered" } as const;
+  }
+  const count = await client.read(executor, "getActionsSetCount", []);
+  const sets = await Promise.all(
+    Array.from({ length: Number(count) }, async (_, i) => {
+      const id = BigInt(i);
+      const { targets, values, signatures, calldatas, withDelegatecalls, executionTime } = await client.read(
+        executor,
+        "getActionsSetById",
+        [id],
+      );
+      const data = encodeFunctionData({
+        abi: baseExecutorAbi,
+        functionName: "queue",
+        args: [targets, values, signatures, calldatas, withDelegatecalls],
+      });
+      return { id, data, executionTime };
+    }),
+  );
+  const matches = sets.filter(({ data }) => data === baseQueue);
+  assert.lengthOf(matches, 1, "Base action sets for the OraclePool recovery");
+  const [{ id, executionTime }] = matches;
+  const state = await client.read(executor, "getCurrentState", [id]);
+  if (state === ACTIONS_SET_STATE.Queued) {
+    const gracePeriod = await client.read(executor, "getGracePeriod", []);
+    return { status: "queued", id, executableUntil: executionTime + gracePeriod } as const;
+  }
+  assert.equal(state, ACTIONS_SET_STATE.Executed, `Base action set ${id} is expired or cancelled`);
+  return { status: "executed", id } as const;
+}
+
+// Recover the exact relay hash, including its nonce, even when later messages have been sent.
+async function recoveryRelayHash(ethereum: RpcClient, fromBlock: bigint) {
+  const [recovered] = await ethereum.getLogsInWindows(
+    {
+      address: RECEIVER,
+      event: getAbiItem({ abi: recovery.receiver.abi, name: "TokensRecovered" }),
+      args: { messageId: MESSAGE_ID },
+      fromBlock,
+    },
+    true,
+  );
+  assert.isDefined(recovered, "Missing TokensRecovered for the failed Base sync");
+  const [, relay] = baseDeposits(await ethereum.getTransactionReceipt({ hash: recovered.transactionHash }));
+  return keccak256(relay.data);
+}
+
+async function checkBaseLiveState(ethereum: DevRpcClient, notChecked: ReportNotChecked) {
+  const check = "OraclePool recovery on live Base";
+  const client = await connectL2("base", check, notChecked);
+  if (client === null) {
+    return;
+  }
+  const delivery = await readBaseDelivery(client, await recoveryRelayHash(ethereum, FAILED_MESSAGE_BLOCK));
+  if (delivery.status === "not delivered") {
+    notChecked(check, "Rerun once the recovery message has reached Base.");
+  } else if (delivery.status === "queued") {
+    const until = new Date(Number(delivery.executableUntil) * 1000).toISOString();
+    const funded = (await client.getBalance(BASE_EXECUTOR)) >= RECOVERY_AMOUNT;
+    notChecked(
+      check,
+      `Base action set ${delivery.id} is queued until ${until}. ${funded ? "Rerun after execution." : "Executor funding is missing."}`,
+    );
+  }
+}
+
+async function deliverAndExecuteOnBase(client: DevRpcClient<L2NetworkName>, receipt: TransactionReceipt) {
+  const { executor, messenger, weth, sender, pool } = baseContracts;
+  const [funding, relay] = baseDeposits(receipt);
+  const relayHash = keccak256(relay.data);
+  assert.equal(await client.read(messenger, "OTHER_MESSENGER", []), BASE_L1_MESSENGER);
+  assert.equal(await client.read(sender, "getOraclePool", []), BASE_ORACLE_POOL);
+  assert.equal(await client.read(pool, "TOKEN_IN", []), BASE_WETH);
+  assert.equal(await client.read(executor, "getEthereumGovernanceExecutor", []), AGENT);
+  assert.equal(await client.read(executor, "getDelay", []), 0n);
+  assert.equal(await client.read(executor, "getGracePeriod", []), ONE_DAY);
+  assert.deepEqual(await readBaseDelivery(client, relayHash), { status: "not delivered" });
+  const before = await baseRecoveryState(client);
+  const count = await client.read(executor, "getActionsSetCount", []);
+  const funded = { ...before, executorEth: before.executorEth + RECOVERY_AMOUNT };
+  const fundingReceipt = await deliverDeposit(client, funding);
+  assert.isEmpty(fundingReceipt.logs);
+  assert.deepEqual(await baseRecoveryState(client), funded);
+  assert.equal(await client.read(executor, "getActionsSetCount", []), count);
+
+  const queued = await deliverDeposit(client, relay);
+  const queuedEvents = parseEventLogs({ abi: executor.abi, eventName: "ActionsSetQueued", logs: queued.logs }).filter(
+    ({ address }) => isAddressEqual(address, BASE_EXECUTOR),
+  );
+  assert.lengthOf(queuedEvents, 1, "Expected one queued recovery action set");
+  const { id } = queuedEvents[0].args;
+  assert.equal(id, count);
+  const executionTime = BigInt(await client.getChainTime());
+  const queueLogs = new LogCollector(queued.logs);
+  queueLogs.assertEvents([
+    event(executor, "ActionsSetQueued", [id, ...baseActions, executionTime]),
+    event(messenger, "RelayedMessage", [relayHash]),
+  ]);
+  queueLogs.assertNothingLeft();
+  assert.deepEqual(await baseRecoveryState(client), funded);
+  assert.deepEqual(await readBaseDelivery(client, relayHash), {
+    status: "queued",
+    id,
+    executableUntil: executionTime + ONE_DAY,
+  });
+
+  const onlyQueued = new RegExp(`OnlyQueuedActions|${toFunctionSelector("OnlyQueuedActions()")}`);
+  const cannotExecute = () => rejects(client.simulate(executor, "execute", [id], { from: STRANGER }), onlyQueued);
+  // Cover the caller's gas for both simulations and execution. The call itself carries zero ETH.
+  await client.impersonate(STRANGER, ETHER);
+  try {
+    await client.withSnapshot(async () => {
+      await client.setTime(executionTime + ONE_DAY + 1n);
+      assert.equal(await client.read(executor, "getCurrentState", [id]), ACTIONS_SET_STATE.Expired);
+      await cannotExecute();
+    });
+
+    const executed = await client.write(executor, "execute", [id], { from: STRANGER });
+    const logs = new LogCollector(executed.logs);
+    logs.assertEvents([
+      event(weth, "Deposit", [BASE_EXECUTOR, RECOVERY_AMOUNT]),
+      event(weth, "Transfer", [BASE_EXECUTOR, BASE_ORACLE_POOL, RECOVERY_AMOUNT]),
+      event(executor, "ActionsSetExecuted", [id, STRANGER, ["0x", encodeAbiParameters([{ type: "bool" }], [true])]]),
+    ]);
+    logs.assertNothingLeft();
+    await cannotExecute();
+  } finally {
+    await client.stopImpersonating(STRANGER);
+  }
+  assert.deepEqual(await readBaseDelivery(client, relayHash), { status: "executed", id });
+  assert.deepEqual(await baseRecoveryState(client), { ...before, poolWeth: before.poolWeth + RECOVERY_AMOUNT });
+}
 
 export default Omnibus.create({
-  deployment: {
-    omnibus: Omnibus.deployedContract(DEPLOYED_OMNIBUS_ADDRESS),
-  },
-
   network: "mainnet",
   upgrade: false,
 
@@ -936,11 +1373,20 @@ export default Omnibus.create({
     );
     await checkStateBeforeProposal(client);
 
+    const before = await recoveryState(client);
+    assert.equal(before.failedHash, FAILED_MESSAGE_HASH);
+    assert.isTrue(before.receiverWeth >= RECOVERY_AMOUNT);
     const { voteEvents, voteId } = await passOmnibus();
     voteEvents.item(ITEM_TITLE);
+    voteEvents.item(RECOVERY_TITLE);
+    const { script } = await readVoteState(client, voteId);
+    const { calls } = EvmScriptParser.decode(script);
+    assert.lengthOf(calls, 2);
+    assert.equal(keccak256(calls[1].calldata), RECOVERY_CALLDATA_HASH);
     assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
 
-    // The vote only submits the proposal.
+    // Voting submits both proposals without consuming the failed message or moving funds.
+    assert.deepEqual(await recoveryState(client), before);
     await checkStateBeforeProposal(client);
   },
 
@@ -989,9 +1435,11 @@ export default Omnibus.create({
       ]);
     const [ccipAdapter, layerZeroAdapter, hyperlaneAdapter, wormholeAdapter] = bnbAdapters;
 
+    const beforeRecovery = await recoveryState(client);
+    assert.equal(beforeRecovery.failedHash, FAILED_MESSAGE_HASH);
     const {
-      proposalEvents: [proposal],
-      executeReceipts: [proposalReceipt],
+      proposalEvents: [proposal, recoveryProposal],
+      executeReceipts: [proposalReceipt, recoveryReceipt],
     } = await passProposals();
     proposal.call(0, [
       [event(contracts.tokenRateNotifier, "ObserverRemoved", [OP_STACK_TOKEN_RATE_PUSHER, pusherBefore.kind])],
@@ -1050,6 +1498,11 @@ export default Omnibus.create({
       }),
     ]);
 
+    await checkRecovery(client, recoveryProposal, beforeRecovery);
+    // Exercise the historical lookup used once the vote is live, starting at the local execution block.
+    const [, relay] = baseDeposits(recoveryReceipt);
+    assert.equal(await recoveryRelayHash(client, recoveryReceipt.blockNumber), keccak256(relay.data));
+
     // Only the pusher left the observers.
     assert.deepEqual(
       await readObservers(client),
@@ -1076,13 +1529,18 @@ export default Omnibus.create({
     await checkFinalState(client);
 
     await checkBnbDeliveryOnFork(readForwardedTransaction(proposalReceipt), notChecked);
+    await withL2Fork("base", "Base delivery and execution of the OraclePool recovery", notChecked, (base) =>
+      deliverAndExecuteOnBase(base, recoveryReceipt),
+    );
   },
 
   testFinalState: async ({ client, stage, notChecked }) => {
     const { bnbEnvelopeId } = await checkFinalState(client);
+    assert.equal(await client.read(recovery.receiver, "getFailedMessageHash", [MESSAGE_ID]), CLEARED_MESSAGE_HASH);
     // Until the vote is enacted its message exists on the fork only, where testProposal delivers it.
     if (stage === "executed") {
       await checkBnbLiveState(bnbEnvelopeId, notChecked);
+      await checkBaseLiveState(client, notChecked);
     }
   },
 });

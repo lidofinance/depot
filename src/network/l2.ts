@@ -1,8 +1,8 @@
 import chalk from "chalk";
-import type { NetworkConnection } from "hardhat/types/network";
+import type { ChainType, NetworkConnection, NetworkConnectionParams } from "hardhat/types/network";
 import type { EthereumProvider } from "hardhat/types/providers";
 import { Chain, createWalletClient, custom, CustomTransport, http, HttpTransport, publicActions } from "viem";
-import { bsc } from "viem/chains";
+import { base, bsc } from "viem/chains";
 
 import * as env from "../common/env";
 import { errorMessage, KnownError } from "../common/errors";
@@ -12,44 +12,21 @@ import { RpcClient } from "./rpc-client";
 
 /**
  * Chains a vote reaches through a cross-chain message. Votes run on Ethereum only; an L2 client serves a
- * vote check of what the delivered message does there. The forked chain id needs a hardfork history in
- * `chainDescriptors` of `hardhat.config.ts`.
+ * vote check of what the delivered message does there. Hardhat knows Base's OP hardforks. BNB needs
+ * a hardfork history in `chainDescriptors` of `hardhat.config.ts`.
  */
-export type L2NetworkName = "bnb";
+const L2_NETWORKS = {
+  bnb: { chain: bsc, chainType: "generic", rpcUrlVariable: "BNB_RPC_URL", forkBlockVariable: "BNB_FORK_BLOCK" },
+  base: { chain: base, chainType: "op", rpcUrlVariable: "BASE_RPC_URL", forkBlockVariable: "BASE_FORK_BLOCK" },
+} as const;
 
-interface L2Network {
-  chain: Chain;
-  rpcUrlVariable: string;
-  forkBlockVariable: string;
-}
-
-const L2_NETWORKS: Record<L2NetworkName, L2Network> = {
-  bnb: { chain: bsc, rpcUrlVariable: "BNB_RPC_URL", forkBlockVariable: "BNB_FORK_BLOCK" },
-};
+export type L2NetworkName = keyof typeof L2_NETWORKS;
 
 export const l2Deps = {
-  getRpcUrl(name: L2NetworkName): string | undefined {
-    if (name === "bnb") {
-      return env.BNB_RPC_URL();
-    }
-    throw new Error(`Unsupported L2 network: ${String(name)}`);
-  },
-  getForkBlock(name: L2NetworkName): string | undefined {
-    if (name === "bnb") {
-      return env.BNB_FORK_BLOCK();
-    }
-    throw new Error(`Unsupported L2 network: ${String(name)}`);
-  },
-  async connectFork(chainId: number, url: string, blockNumber?: bigint): Promise<NetworkConnection> {
+  async connectFork(options: NetworkConnectionParams<ChainType>) {
     // imported here so that loading this module does not create a Hardhat runtime
     const { default: hre } = await import("hardhat");
-    return hre.network.connect({
-      network: "default",
-      override: {
-        chainId,
-        forking: { enabled: true, url, ...(blockNumber === undefined ? {} : { blockNumber: Number(blockNumber) }) },
-      },
-    });
+    return hre.network.connect(options);
   },
 };
 
@@ -87,11 +64,18 @@ export async function withL2Fork(
   if (url === undefined) {
     return;
   }
-  const { chain } = L2_NETWORKS[name];
+  const { chain, chainType } = L2_NETWORKS[name];
   const forkBlock = getForkBlock(name);
   // a wrong URL would fork another chain under the L2's chain id
   await createRemoteClient(name, url);
-  const connection = await l2Deps.connectFork(chain.id, url, forkBlock);
+  const connection = await l2Deps.connectFork({
+    network: "default",
+    chainType,
+    override: {
+      chainId: chain.id,
+      forking: { enabled: true, url, ...(forkBlock === undefined ? {} : { blockNumber: Number(forkBlock) }) },
+    },
+  });
   try {
     assertInProcessFork(connection, chain);
     const client = new DevRpcClient(name, createL2WalletClient(name, custom(connection.provider as EthereumProvider)));
@@ -109,7 +93,7 @@ export async function withL2Fork(
 }
 
 function getRpcUrlOrReport(name: L2NetworkName, check: string, notChecked: ReportNotChecked): string | undefined {
-  const url = l2Deps.getRpcUrl(name);
+  const url = env[L2_NETWORKS[name].rpcUrlVariable]();
   if (url === undefined) {
     notChecked(check, `Set ${L2_NETWORKS[name].rpcUrlVariable} to run it.`);
   }
@@ -117,7 +101,7 @@ function getRpcUrlOrReport(name: L2NetworkName, check: string, notChecked: Repor
 }
 
 function getForkBlock(name: L2NetworkName): bigint | undefined {
-  const value = l2Deps.getForkBlock(name);
+  const value = env[L2_NETWORKS[name].forkBlockVariable]();
   if (value === undefined) {
     return undefined;
   }
@@ -128,7 +112,7 @@ function getForkBlock(name: L2NetworkName): bigint | undefined {
 }
 
 /** The network "default" is an in-process fork unless the Hardhat config redefines it. */
-function assertInProcessFork(connection: NetworkConnection, chain: Chain) {
+function assertInProcessFork(connection: NetworkConnection<ChainType>, chain: Chain) {
   const { networkConfig } = connection;
   if (networkConfig.type !== "edr-simulated" || networkConfig.forking?.enabled !== true) {
     throw new Error(
@@ -139,7 +123,8 @@ function assertInProcessFork(connection: NetworkConnection, chain: Chain) {
 }
 
 function createL2WalletClient<T extends HttpTransport | CustomTransport>(name: L2NetworkName, transport: T) {
-  return createWalletClient({ chain: L2_NETWORKS[name].chain, transport }).extend(publicActions);
+  const chain: Chain = L2_NETWORKS[name].chain;
+  return createWalletClient({ chain, transport }).extend(publicActions);
 }
 
 async function createRemoteClient(name: L2NetworkName, url: string): Promise<RpcClient<L2NetworkName>> {

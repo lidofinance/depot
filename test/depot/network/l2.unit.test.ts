@@ -20,14 +20,17 @@ function serveRpc(results: Record<string, unknown>) {
 
 describe("L2 clients", () => {
   const originalFetch = globalThis.fetch;
+  const originalEnv = process.env;
   /** Stands in for the reporter the runner hands to a vote's test function. */
   let notChecked: sinon.SinonStub<[check: string, remedy: string], void>;
 
   beforeEach(() => {
+    process.env = { ...originalEnv, BNB_RPC_URL: "", BNB_FORK_BLOCK: "", BASE_RPC_URL: "", BASE_FORK_BLOCK: "" };
     notChecked = sinon.stub();
   });
 
   afterEach(() => {
+    process.env = originalEnv;
     globalThis.fetch = originalFetch;
     sinon.restore();
   });
@@ -44,31 +47,31 @@ describe("L2 clients", () => {
   }
 
   function stubFork(connection: NetworkConnection, forkBlock?: string) {
-    sinon.stub(l2Deps, "getRpcUrl").returns(BNB_URL);
-    sinon.stub(l2Deps, "getForkBlock").returns(forkBlock);
+    process.env.BNB_RPC_URL = BNB_URL;
+    process.env.BNB_FORK_BLOCK = forkBlock ?? "";
     serveRpc({ eth_chainId: "0x38" });
     return sinon.stub(l2Deps, "connectFork").resolves(connection);
   }
 
   it("reports the check as not run when the L2 RPC URL is unset", async () => {
-    sinon.stub(l2Deps, "getRpcUrl").returns(undefined);
     const connectFork = sinon.stub(l2Deps, "connectFork");
     const run = sinon.stub().resolves();
 
     assert.isNull(await connectL2("bnb", "the live check", notChecked));
     await withL2Fork("bnb", "the fork check", notChecked, run);
+    await withL2Fork("base", "the Base fork check", notChecked, run);
 
     sinon.assert.notCalled(connectFork);
     sinon.assert.notCalled(run);
     assert.deepEqual(notChecked.args, [
       ["the live check", "Set BNB_RPC_URL to run it."],
       ["the fork check", "Set BNB_RPC_URL to run it."],
+      ["the Base fork check", "Set BASE_RPC_URL to run it."],
     ]);
   });
 
   it("refuses an RPC URL that serves another chain before forking it", async () => {
-    sinon.stub(l2Deps, "getRpcUrl").returns(BNB_URL);
-    sinon.stub(l2Deps, "getForkBlock").returns(undefined);
+    process.env.BNB_RPC_URL = BNB_URL;
     const connectFork = sinon.stub(l2Deps, "connectFork");
     serveRpc({ eth_chainId: "0x1" });
 
@@ -89,7 +92,11 @@ describe("L2 clients", () => {
 
     await withL2Fork("bnb", "the fork check", notChecked, run);
 
-    sinon.assert.calledOnceWithExactly(connectFork, 56, BNB_URL, undefined);
+    sinon.assert.calledOnceWithExactly(connectFork, {
+      network: "default",
+      chainType: "generic",
+      override: { chainId: 56, forking: { enabled: true, url: BNB_URL } },
+    });
     sinon.assert.calledOnce(run);
     assert.equal(run.firstCall.args[0].getNetworkName(), "bnb");
     sinon.assert.callOrder(run, close);
@@ -105,8 +112,37 @@ describe("L2 clients", () => {
 
     await withL2Fork("bnb", "the fork check", notChecked, () => Promise.resolve());
 
-    sinon.assert.calledOnceWithExactly(connectFork, 56, BNB_URL, 123n);
+    sinon.assert.calledOnceWithExactly(connectFork, {
+      network: "default",
+      chainType: "generic",
+      override: { chainId: 56, forking: { enabled: true, url: BNB_URL, blockNumber: 123 } },
+    });
     assert.include(String(log.firstCall.args[0]), "pinned by BNB_FORK_BLOCK");
+  });
+
+  it("uses the Base chain id and block pin for Base delivery", async () => {
+    const { connection, close } = forkConnection();
+    const url = "https://base.rpc.invalid";
+    process.env.BASE_RPC_URL = url;
+    process.env.BASE_FORK_BLOCK = "16";
+    process.env.BNB_RPC_URL = BNB_URL;
+    process.env.BNB_FORK_BLOCK = "123";
+    serveRpc({ eth_chainId: "0x2105" });
+    const connectFork = sinon.stub(l2Deps, "connectFork").resolves(connection);
+    const log = sinon.stub(console, "log");
+    const run = sinon.stub().resolves();
+
+    await withL2Fork("base", "the Base fork check", notChecked, run);
+
+    sinon.assert.calledOnceWithExactly(connectFork, {
+      network: "default",
+      chainType: "op",
+      override: { chainId: 8453, forking: { enabled: true, url, blockNumber: 16 } },
+    });
+    assert.equal(run.firstCall.args[0].getNetworkName(), "base");
+    assert.include(String(log.firstCall.args[0]), "Forked Base at block 16, pinned by BASE_FORK_BLOCK");
+    sinon.assert.callOrder(run, close);
+    sinon.assert.notCalled(notChecked);
   });
 
   it("refuses a fork block that is not a positive integer", async () => {
