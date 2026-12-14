@@ -91,7 +91,9 @@ npx hardhat omnibus:trace <name>     # call trace of the vote execution
 ```
 
 - `<name>`: the omnibus name given to `omnibus:create`.
-- Fork block: a new fork starts at the latest block; a node already running on port 8545 is reused with its current state. `--fork-block <block>` pins the block for `omnibus:test` and `omnibus:multi-test` (`omnibus:trace` does not accept it); needed only to replay an already executed vote.
+- `omnibus:trace` starts its own Anvil fork at the latest block on a free local port and stops it when tracing finishes. It ignores `ETH_LOCAL_RPC_PORT` and requires Foundry's `anvil` on `PATH`.
+- For votes or DG proposals already executed on-chain, the upstream RPC must support `debug_traceTransaction` with `callTracer` and logs. Archive state alone is insufficient.
+- `omnibus:test` reuses a local node on `ETH_LOCAL_RPC_PORT` (default `8545`) when available or starts an in-process Hardhat fork. To replay an executed vote, use `--fork-block <block>` with `omnibus:test` or `omnibus:multi-test` and choose a block before execution.
 - `--repo core|scripts|dual-governance|staking-modules|stonks` limits multi-test to one repository.
 - `omnibus:multi-test` is required before deployment and launch, and `omnibus:test` does not run it: the author starts it once the vote items are final ([Cross-repository checks](docs/omnibuses/WRITING_OMNIBUS.md#cross-repository-checks)).
 

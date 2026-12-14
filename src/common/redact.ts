@@ -11,6 +11,11 @@ function redactValue(value: unknown, visited: Set<object>): unknown {
   if (typeof value === "string") {
     return redactUrls(value);
   }
+  if (value instanceof Headers) {
+    const headers = new Headers();
+    value.forEach((content, name) => headers.append(name, redactUrls(content)));
+    return headers;
+  }
   if (Array.isArray(value)) {
     return value.map((item) => redactValue(item, visited));
   }

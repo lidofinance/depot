@@ -1,39 +1,64 @@
 import * as env from "../common/env";
+import { errorMessage } from "../common/errors";
 
 const LIDO_IPFS_CLUSTER_URL = "https://ipfs-primary-cluster.lido.fi";
 const REPLICAS = 3;
 
-const isPinnedPeer = (peer: unknown): boolean =>
-  typeof peer === "object" && peer !== null && "status" in peer && peer.status === "pinned";
+export interface LidoClusterPinStatus {
+  isPinned: boolean;
+  summary: string;
+}
 
-/** Whether `REPLICAS` cluster peers hold `cid` pinned; `false` when the status cannot be read. */
-export const isPinnedInLidoCluster = async (cid: string): Promise<boolean> => {
+const MAX_BODY_LENGTH = 300;
+const shorten = (body: string) => (body.length > MAX_BODY_LENGTH ? `${body.slice(0, MAX_BODY_LENGTH)}...` : body);
+
+const parseJson = (body: string): unknown => {
+  try {
+    return JSON.parse(body);
+  } catch (_error) {
+    return undefined;
+  }
+};
+
+/** fetch hides the network reason in `cause`; an AggregateError cause carries only a `code` such as ECONNREFUSED. */
+const describeRequestError = (error: unknown) => {
+  const cause = error instanceof Error && "cause" in error ? error.cause : undefined;
+  const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : "";
+  const reason = cause === undefined ? "" : errorMessage(cause) || code;
+  return reason ? `${errorMessage(error)}: ${reason}` : errorMessage(error);
+};
+
+/** Reads the Pinning Service API status at `/pins/<cid>`: `pinned` once every allocated peer holds `cid`. */
+export const readLidoClusterPinStatus = async (cid: string): Promise<LidoClusterPinStatus> => {
   const token = env.IPFS_CLUSTER_TOKEN();
   if (!token) {
-    return false;
+    return { isPinned: false, summary: "IPFS_CLUSTER_TOKEN is not set" };
   }
   try {
     const response = await fetch(`${LIDO_IPFS_CLUSTER_URL}/pins/${cid}`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(8000),
     });
+    const body = (await response.text()).trim();
     if (!response.ok) {
-      return false;
+      return { isPinned: false, summary: `pin status request failed with HTTP ${response.status}: ${shorten(body)}` };
     }
-    // the cluster answers with a status per peer, peers that do not hold the pin report `remote`
-    const pin: unknown = await response.json();
+    const pinStatus = parseJson(body);
     if (
-      typeof pin !== "object" ||
-      pin === null ||
-      !("peer_map" in pin) ||
-      typeof pin.peer_map !== "object" ||
-      pin.peer_map === null
+      typeof pinStatus !== "object" ||
+      pinStatus === null ||
+      !("status" in pinStatus) ||
+      typeof pinStatus.status !== "string"
     ) {
-      return false;
+      return { isPinned: false, summary: `pin status response has no status: ${shorten(body)}` };
     }
-    return Object.values(pin.peer_map).filter(isPinnedPeer).length >= REPLICAS;
-  } catch (_error) {
-    return false;
+    if (pinStatus.status === "failed") {
+      return { isPinned: false, summary: `pin failed: ${shorten(body)}` };
+    }
+    // the other statuses are queued and pinning
+    return { isPinned: pinStatus.status === "pinned", summary: pinStatus.status };
+  } catch (error) {
+    return { isPinned: false, summary: `pin status request failed: ${describeRequestError(error)}` };
   }
 };
 

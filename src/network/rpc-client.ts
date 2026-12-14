@@ -253,8 +253,9 @@ export class RpcClient<TNetwork extends string = NetworkName> {
     return this.#node;
   }
 
-  async getChainTime() {
-    return this.viemClient.getBlock().then((block) => Number(block.timestamp));
+  /** Timestamp of `blockNumber`, or of the latest block when omitted. */
+  async getChainTime(blockNumber?: bigint) {
+    return this.viemClient.getBlock({ blockNumber }).then((block) => Number(block.timestamp));
   }
 
   getTransactionReceipt(args: GetTransactionReceiptParameters) {

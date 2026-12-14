@@ -110,7 +110,7 @@ export async function processPendingProposals(client: DevRpcClient, proposalIds:
         {
           address: timelock.address,
           event: getEventAbi(timelock, "ProposalExecuted"),
-          args: [proposalId],
+          args: { id: proposalId },
           fromBlock,
         },
         true,

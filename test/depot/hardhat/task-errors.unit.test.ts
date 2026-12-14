@@ -8,6 +8,14 @@ import { toCliError } from "@/src/hardhat/task-errors";
 const TOKEN = "s3cr3t-T0KEN";
 
 describe("toCliError", () => {
+  it("keeps the HTTP status but strips RPC URLs from response headers", () => {
+    const url = `https://node.example/v3/${TOKEN}`;
+    const error = new HttpRequestError({ url, status: 403, headers: new Headers({ location: url }) });
+    const output = inspect(toCliError(error), { depth: 10 });
+    expect(output).to.include("403");
+    expect(output).not.to.include(TOKEN);
+  });
+
   it("keeps unexpected errors unexpected and strips the token from everything Hardhat prints", () => {
     const rootCause = new Error(`connect to https://node.example/${TOKEN} refused`);
     const httpError = new HttpRequestError({
