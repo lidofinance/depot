@@ -110,7 +110,8 @@ contract Omnibus_2026_12_16 is OmnibusBase {
     // https://research.lido.fi/t/raising-the-consolidation-sanity-limit/12260
     uint256 public constant CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 148_275;
 
-    // The Liquidity Observation Lab Committee receives the recovered WETH on Ethereum.
+    // The proposal returns the net WETH to the Liquidity Observation Lab Committee, which funded the Base pool.
+    // https://research.lido.fi/t/misconfiguration-disclosure-ccip-direct-staking-paused-after-a-ccip-fee-change-user-funds-are-safe/12305
     // https://docs.lido.fi/multisigs/committees/
     address public constant LOL_COMMITTEE = 0x87D93d9B2C672bf9c9642d853a8682546a5012B5;
 
