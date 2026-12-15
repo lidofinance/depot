@@ -11,6 +11,8 @@ import { DevRpcClient } from "@/src/network";
 import { Omnibus, OmnibusConfig, TestProposalFnCtx, VoteCall } from "@/src/omnibuses";
 import { ProposalStatus } from "@/src/omnibuses/dual-governance";
 import { getGovernanceContracts } from "@/src/omnibuses/governance-contracts";
+import { TxTracer } from "@/src/traces/tx-tracer";
+import { TxTrace } from "@/src/traces/tx-traces";
 import { eventLog } from "../helpers/event-log";
 
 const governance = getGovernanceContracts("mainnet");
@@ -66,6 +68,7 @@ describe("Omnibus runtime completion", () => {
   interface ChainState {
     voteExecuted: boolean;
     proposalStatus: ProposalStatus;
+    afterScheduleDelay?: number;
   }
 
   async function fixture(
@@ -108,7 +111,7 @@ describe("Omnibus runtime completion", () => {
         voteTime: 0n,
         PCT_BASE: 100n,
         getAfterSubmitDelay: 0,
-        getAfterScheduleDelay: 0,
+        getAfterScheduleDelay: chain.afterScheduleDelay ?? 0,
         getConfigProvider: sender,
         getGovernance: dualGovernance.address,
         getStateDetails: { effectiveState: 1 },
@@ -118,7 +121,7 @@ describe("Omnibus runtime completion", () => {
         canScheduleProposal: true,
       };
       if (name === "getProposalDetails") {
-        return Promise.resolve({ id: args[0], status: chain.proposalStatus } as never);
+        return Promise.resolve({ id: args[0], status: chain.proposalStatus, submittedAt: 0, scheduledAt: 1 } as never);
       }
       if (name === "getProposalCalls") {
         return Promise.resolve(proposalCalls[proposalIds.indexOf(args[0] as bigint)] as never);
@@ -160,6 +163,82 @@ describe("Omnibus runtime completion", () => {
       .filter((call) => call.args[1] === "execute")
       .map((call) => call.args[2]);
   }
+
+  it("keeps the original delay when no time is set", async () => {
+    const { omnibus, client } = await fixture(
+      {},
+      {
+        voteExecuted: true,
+        proposalStatus: ProposalStatus.Submitted,
+        afterScheduleDelay: 7200,
+      },
+    );
+    await omnibus.passOmnibus(client);
+    sinon.assert.calledOnceWithExactly(client.advanceTime, 7200);
+    sinon.assert.notCalled(client.setTime);
+  });
+
+  it("never moves time for proposals already executed on chain", async () => {
+    const { omnibus, client } = await fixture(
+      { proposalExecutionDayTime: 18 * 3600 },
+      { voteExecuted: true, proposalStatus: ProposalStatus.Executed },
+    );
+    await omnibus.passOmnibus(client);
+    sinon.assert.notCalled(client.setTime);
+    sinon.assert.notCalled(client.advanceTime);
+    sinon.assert.notCalled(client.write);
+  });
+
+  it("aligns pending proposals in trace and reverts the fork", async () => {
+    const { omnibus, client } = await fixture({ proposalExecutionDayTime: 0 });
+    client.getNodeInfo.resolves({ name: "anvil", version: "1" });
+    sinon.stub(TxTracer.prototype, "trace").resolves(new TxTrace("mainnet", sender, [], {}, []));
+    await omnibus.trace(client);
+    sinon.assert.calledOnceWithExactly(client.setTime, 86_400);
+    assert.deepEqual(executedProposals(client), [[11n], [12n]]);
+    sinon.assert.calledOnceWithExactly(client.revert, "0x01");
+  });
+
+  it("aligns a pending batch after the schedule delay in multi-test, rolling into tomorrow", async () => {
+    const { omnibus, client } = await fixture(
+      { proposalExecutionDayTime: 18 * 3600 },
+      { voteExecuted: true, proposalStatus: ProposalStatus.Submitted, afterScheduleDelay: 2 * 3600 },
+    );
+    client.getChainTime.resolves(17 * 3600);
+    await omnibus.passOmnibus(client);
+    sinon.assert.calledOnceWithExactly(client.setTime, 86_400 + 18 * 3600);
+    assert.deepEqual(executedProposals(client), [[11n], [12n]]);
+  });
+
+  it("does not reapply an elapsed delay to already scheduled proposals", async () => {
+    const { omnibus, client } = await fixture(
+      { proposalExecutionDayTime: 18 * 3600 },
+      { voteExecuted: true, proposalStatus: ProposalStatus.Scheduled, afterScheduleDelay: 2 * 3600 },
+    );
+    client.getChainTime.resolves(17 * 3600);
+    await omnibus.test(client);
+    sinon.assert.calledOnceWithExactly(client.setTime, 18 * 3600);
+  });
+
+  it("uses the configured time in tests and allows a negative scenario to override it", async () => {
+    const { omnibus, client } = await fixture({
+      proposalExecutionDayTime: 18 * 3600,
+      testProposal: async ({ passProposals }) => {
+        const first = await passProposals([11n], 5 * 3600);
+        first.proposalEvents[0].call(0);
+        const second = await passProposals([12n]);
+        second.proposalEvents[0].call(0);
+      },
+    });
+    await omnibus.test(client);
+    assert.deepEqual(client.setTime.args, [[5 * 3600], [18 * 3600]]);
+  });
+
+  it("rejects an invalid UTC time before executing DG", async () => {
+    const { omnibus, client } = await fixture({ proposalExecutionDayTime: 86_400 });
+    await rejects(omnibus.test(client), /seconds after UTC midnight/);
+    assert.isEmpty(executedProposals(client));
+  });
 
   it("runs the hook after complete vote and proposal validation and before reverting", async () => {
     const { omnibus, client, afterExecution } = await fixture();

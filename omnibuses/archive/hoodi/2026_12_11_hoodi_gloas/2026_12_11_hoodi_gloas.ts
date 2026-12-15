@@ -111,8 +111,6 @@ const TIME_WINDOW_TO = 23 * 3600;
 const EXECUTION_DAY_TIME_INSIDE_WINDOW = 18 * 3600 + 30 * 60;
 const EXECUTION_DAY_TIME_BEFORE_WINDOW = 5 * 3600 + 30 * 60;
 const EXECUTION_DAY_TIME_AFTER_WINDOW = 23 * 3600 + 30 * 60;
-const EXECUTION_DAY_TIME_MAX_DRIFT = 60;
-const DAY_SECONDS = 86_400;
 
 const SENDER_NOT_PAUSER_REVERT = encodeErrorResult({ abi: CircuitBreaker_ABI, errorName: "SenderNotPauser" });
 const VALUE_DOESNT_EXIST_REVERT = encodeErrorResult({
@@ -120,17 +118,14 @@ const VALUE_DOESNT_EXIST_REVERT = encodeErrorResult({
   errorName: "ValueDoesntExist",
   args: [MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY],
 });
-// the shared executor mines blocks before execute, so the reverted day time runs a few seconds past the aligned one
-const isDayTimeOutOfRangeRevert = (error: unknown, alignedDayTime: number) =>
-  Array.from({ length: EXECUTION_DAY_TIME_MAX_DRIFT }, (_, index) => index + 1).some((offset) =>
-    isRevertedWith(
-      error,
-      encodeErrorResult({
-        abi: TimeConstraints_ABI,
-        errorName: "DayTimeOutOfRange",
-        args: [alignedDayTime + offset, TIME_WINDOW_FROM, TIME_WINDOW_TO],
-      }),
-    ),
+const isDayTimeOutOfRangeRevert = (error: unknown, dayTime: number) =>
+  isRevertedWith(
+    error,
+    encodeErrorResult({
+      abi: TimeConstraints_ABI,
+      errorName: "DayTimeOutOfRange",
+      args: [dayTime, TIME_WINDOW_FROM, TIME_WINDOW_TO],
+    }),
   );
 
 const EXITED_ETH_AMOUNT_PER_DAY_LIMIT = 411_975n;
@@ -314,27 +309,6 @@ async function checkCommitteePausesOnlyNewPausable(
   });
 }
 
-/**
- * Moves the chain so that the proposal, scheduled right away and executed after the timelock delay,
- * is executed at `dayTime` seconds after a UTC midnight.
- */
-async function alignProposalExecution(client: DevRpcClient, proposalId: bigint, dayTime: number) {
-  const [{ submittedAt }, afterSubmitDelay, afterScheduleDelay, chainTime] = await Promise.all([
-    client.read(contracts.timelock, "getProposalDetails", [proposalId]),
-    client.read(contracts.timelock, "getAfterSubmitDelay", []),
-    client.read(contracts.timelock, "getAfterScheduleDelay", []),
-    client.getChainTime(),
-  ]);
-  const earliestSchedule = Math.max(chainTime + 1, submittedAt + afterSubmitDelay + 1);
-  const earliestExecution = earliestSchedule + afterScheduleDelay;
-  const executionDayStart = earliestExecution - (earliestExecution % DAY_SECONDS);
-  const execution =
-    executionDayStart + dayTime < earliestExecution
-      ? executionDayStart + DAY_SECONDS + dayTime
-      : executionDayStart + dayTime;
-  await client.setTime(execution - afterScheduleDelay);
-}
-
 const DEPLOYED_OMNIBUS_ADDRESS = "0x2a4b225315bD5bB044e9156c042E215c3d9b7111";
 
 export default Omnibus.create({
@@ -344,6 +318,7 @@ export default Omnibus.create({
 
   network: "hoodi",
   upgrade: true,
+  proposalExecutionDayTime: EXECUTION_DAY_TIME_INSIDE_WINDOW,
 
   voteId: 94,
 
@@ -475,19 +450,16 @@ export default Omnibus.create({
     );
 
     await client.withSnapshot(async () => {
-      await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_BEFORE_WINDOW);
-      await rejects(passProposals(), (error: unknown) =>
+      await rejects(passProposals(submittedProposalIds, EXECUTION_DAY_TIME_BEFORE_WINDOW), (error: unknown) =>
         isDayTimeOutOfRangeRevert(error, EXECUTION_DAY_TIME_BEFORE_WINDOW),
       );
     });
     await client.withSnapshot(async () => {
-      await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_AFTER_WINDOW);
-      await rejects(passProposals(), (error: unknown) =>
+      await rejects(passProposals(submittedProposalIds, EXECUTION_DAY_TIME_AFTER_WINDOW), (error: unknown) =>
         isDayTimeOutOfRangeRevert(error, EXECUTION_DAY_TIME_AFTER_WINDOW),
       );
     });
 
-    await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_INSIDE_WINDOW);
     const [proposal] = (await passProposals()).proposalEvents;
     assert.equal(
       (await client.read(contracts.timelock, "getProposalDetails", [proposalId])).status,

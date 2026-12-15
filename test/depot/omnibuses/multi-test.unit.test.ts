@@ -1,4 +1,5 @@
 import { assert } from "chai";
+import os from "node:os";
 import sinon from "sinon";
 import Docker from "dockerode";
 import { rejects } from "node:assert/strict";
@@ -144,6 +145,7 @@ describe("multi-test local node acquisition", () => {
   let connect: sinon.SinonStub;
   let launch: sinon.SinonStub;
   let stop: sinon.SinonStub;
+  let container: Docker.Container;
   let findContainer: sinon.SinonStub;
   let stopNode: sinon.SinonStub;
 
@@ -156,7 +158,7 @@ describe("multi-test local node acquisition", () => {
     client.getBlockNumber.resolves(123n);
     client.getRpcUrl.returns("http://localhost:8545");
     connect = sinon.stub(multiTestDeps, "createDevRpcClient").resolves(client);
-    const container = new Docker().getContainer("owned-test-node");
+    container = new Docker().getContainer("owned-test-node");
     stop = sinon.stub(container, "stop").resolves();
     sinon.stub(container, "rename").resolves();
     launch = sinon.stub(multiTestDeps, "runImageInBackground").resolves(container);
@@ -171,6 +173,31 @@ describe("multi-test local node acquisition", () => {
     sinon.restore();
     process.env = originalEnv;
   });
+
+  for (const bindIp of [undefined, "0.0.0.0"]) {
+    it(`routes Linux suites via ${bindIp ? "the explicit host binding" : "the node container"}`, async () => {
+      sinon.stub(os, "platform").returns("linux");
+      if (bindIp) {
+        process.env.ETH_LOCAL_RPC_BIND_IP = bindIp;
+      } else {
+        delete process.env.ETH_LOCAL_RPC_BIND_IP;
+      }
+      process.env.ETH_LOCAL_RPC_PORT = "18545";
+      connect.onFirstCall().rejects(new Error("No existing node"));
+      const nodeContainer: {
+        inspect(): Promise<{ NetworkSettings: { Networks: Record<string, { IPAddress: string }> } }>;
+      } = container;
+      const inspect = sinon.stub(nodeContainer, "inspect").resolves({
+        NetworkSettings: { Networks: { bridge: { IPAddress: "172.17.0.3" } } },
+      });
+      const node = await multiTestDeps.prepareLocalRpcNode("mainnet", 123n);
+      assert.equal(node.suiteRpcUrl, bindIp ? undefined : "http://172.17.0.3:8545");
+      assert.equal(inspect.callCount, bindIp ? 0 : 1);
+      sinon.assert.calledWithMatch(launch, sinon.match.any, sinon.match.any, sinon.match.any, {
+        HostConfig: { PortBindings: { "8545/tcp": [{ HostIp: bindIp ?? "127.0.0.1", HostPort: "18545" }] } },
+      });
+    });
+  }
 
   it("reuses an existing pinned node without claiming ownership", async () => {
     const node = await multiTestDeps.prepareLocalRpcNode("mainnet", 123n);

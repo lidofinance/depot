@@ -63,7 +63,12 @@ async function prepareDualGovernanceState(client: DevRpcClient) {
 }
 
 /** `fromBlock` is the Aragon execution block: logs of proposals executed earlier on chain are searched from it. */
-export async function processPendingProposals(client: DevRpcClient, proposalIds: bigint[], fromBlock: bigint) {
+export async function processPendingProposals(
+  client: DevRpcClient,
+  proposalIds: bigint[],
+  fromBlock: bigint,
+  executionDayTime?: number,
+) {
   if (proposalIds.length === 0) {
     return [];
   }
@@ -99,7 +104,20 @@ export async function processPendingProposals(client: DevRpcClient, proposalIds:
       await client.write(dualGovernance, "scheduleProposal", [proposal.id], { from: stranger });
     }
 
-    await client.advanceTime(afterScheduleDelay);
+    if (executionDayTime === undefined) {
+      await client.advanceTime(afterScheduleDelay);
+    } else {
+      const day = 86_400;
+      if (!Number.isInteger(executionDayTime) || executionDayTime < 0 || executionDayTime >= day) {
+        throw new KnownError("DG execution time must be an integer from 0 to 86399 seconds after UTC midnight");
+      }
+      const now = await client.getChainTime();
+      const lastScheduledAt =
+        proposalsToSchedule.length > 0 ? now : Math.max(...pendingProposals.map((proposal) => proposal.scheduledAt));
+      const earliest = Math.max(now + 1, lastScheduledAt + afterScheduleDelay);
+      const target = earliest - (earliest % day) + executionDayTime;
+      await client.setTime(target < earliest ? target + day : target);
+    }
   }
 
   const executeProposalReceipts: TransactionReceipt[] = [];
