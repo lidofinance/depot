@@ -152,5 +152,6 @@ jobs:
         working-directory: depot
 
       - name: Run tiny example
-        run: npx hardhat omnibus:test _example_tiny_omnibus --fork-block "$EXAMPLE_FORK_BLOCK"
+        # TODO: remote --skip-acceptance upon completion of vote 2026-12-16 which changes consolidation limit param checked in the acceptance tests
+        run: npx hardhat omnibus:test _example_tiny_omnibus --fork-block "$EXAMPLE_FORK_BLOCK" --skip-acceptance
         working-directory: depot
