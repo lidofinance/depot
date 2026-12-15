@@ -59,6 +59,19 @@ describe("repository image builds", () => {
     process.env = originalEnv;
   });
 
+  it("defaults only Core and staking-modules to amd64 on Apple Silicon and respects overrides", async () => {
+    sinon.stub(os, "platform").returns("darwin");
+    sinon.stub(os, "arch").returns("arm64");
+    for (const repo of REPOS) {
+      process.env[`GIT_SHA_${envSuffix(repo)}`] = SHA;
+      delete process.env[`IMAGE_PLATFORM_${upperSnake(repo)}`];
+      const { imageTag } = await resolveRepoImage(repo, "main");
+      assert.match(imageTag, repo === "core" || repo === "staking-modules" ? /-amd64$/ : /-arm64$/);
+    }
+    process.env.IMAGE_PLATFORM_CORE = "linux/arm64";
+    assert.match((await resolveRepoImage("core", "main")).imageTag, /-arm64$/);
+  });
+
   it("pins stonks to the full SHA resolved from its branch", async () => {
     lsRemoteStub.resolves(`${"f".repeat(40)}\trefs/heads/release-old\n${SHA}\trefs/heads/release\n`);
 

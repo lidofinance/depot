@@ -28,14 +28,14 @@ function getDockerLocalRpcUrl() {
   return `http://host.docker.internal:${env.ETH_LOCAL_RPC_PORT()}`;
 }
 
-const runCoreTests = async (network: NetworkName) => {
+const runCoreTests = async (rpcUrl: string, network: NetworkName) => {
   const repo = "core";
 
   const cmd = ["yarn", "test:integration"];
 
   const config: Docker.ContainerCreateOptions = {
     Env: [
-      `RPC_URL=${getDockerLocalRpcUrl()}`,
+      `RPC_URL=${rpcUrl}`,
       `NETWORK=${network}`,
       // as core `.github/workflows/tests-integration-mainnet.yml`
       "NODE_OPTIONS=--max_old_space_size=10240",
@@ -46,7 +46,7 @@ const runCoreTests = async (network: NetworkName) => {
   await runTestsFromRepo(repo, imageTag, cmd, config);
 };
 
-const runScriptsTests = async () => {
+const runScriptsTests = async (rpcUrl: string) => {
   const repo = "scripts";
 
   // vote, acceptance and snapshot tests live in depot, the regression suite stays in scripts
@@ -59,7 +59,7 @@ const runScriptsTests = async () => {
       ...(pinataJwt ? [`PINATA_CLOUD_TOKEN=${pinataJwt}`] : []),
       ...(etherscanToken ? [`ETHERSCAN_TOKEN=${etherscanToken}`] : []),
       `MAX_GET_LOGS_RANGE=4999`,
-      `ETH_RPC_URL=${getDockerLocalRpcUrl()}`,
+      `ETH_RPC_URL=${rpcUrl}`,
     ],
   };
 
@@ -67,14 +67,14 @@ const runScriptsTests = async () => {
   await runTestsFromRepo(repo, imageTag, cmd, config);
 };
 
-const runDgTests = async () => {
+const runDgTests = async (rpcUrl: string) => {
   const repo = "dual-governance";
 
   // `--load-accounts` collects stETH/wstETH holders first, as DG `.github/workflows/pull-request.yml` does
   const cmd = ["npm", "run", "test:regressions", "--", "--load-accounts"];
 
   const config: Docker.ContainerCreateOptions = {
-    Env: [`MAINNET_RPC_URL=${getDockerLocalRpcUrl()}`, "DEPLOY_ARTIFACT_FILE_NAME=deploy-artifact-mainnet.toml"],
+    Env: [`MAINNET_RPC_URL=${rpcUrl}`, "DEPLOY_ARTIFACT_FILE_NAME=deploy-artifact-mainnet.toml"],
   };
 
   const imageTag = await buildRepo(repo, REPO_BRANCHES[repo]());
@@ -90,7 +90,7 @@ const STAKING_MODULES_DEPLOYMENTS: Partial<Record<NetworkName, string[]>> = {
   ],
 };
 
-const runStakingModulesTests = async (network: NetworkName) => {
+const runStakingModulesTests = async (rpcUrl: string, network: NetworkName) => {
   const repo = "staking-modules";
   const cmd = ["just", "test-integration"];
   const imageTag = await buildRepo(repo, REPO_BRANCHES[repo]());
@@ -98,18 +98,13 @@ const runStakingModulesTests = async (network: NetworkName) => {
 
   for (const [instance, deployment] of deployments.entries()) {
     const config: ContainerCreateOptions = {
-      Env: [
-        `RPC_URL=${getDockerLocalRpcUrl()}`,
-        `CHAIN=${network}`,
-        "FOUNDRY_PROFILE=ci_quick",
-        `DEPLOY_CONFIG=${deployment}`,
-      ],
+      Env: [`RPC_URL=${rpcUrl}`, `CHAIN=${network}`, "FOUNDRY_PROFILE=ci_quick", `DEPLOY_CONFIG=${deployment}`],
     };
     await runTestsFromRepo(repo, imageTag, cmd, config, instance);
   }
 };
 
-const runStonksTests = async () => {
+const runStonksTests = async (rpcUrl: string) => {
   const repo = "stonks";
   const cmd = [
     "npx",
@@ -123,14 +118,14 @@ const runStonksTests = async () => {
     "test/integration/buyback-happy-path.ts",
   ];
   const config: ContainerCreateOptions = {
-    Env: [`RPC_URL=${getDockerLocalRpcUrl()}`, "NODE_OPTIONS=--max_old_space_size=6144"],
+    Env: [`RPC_URL=${rpcUrl}`, "NODE_OPTIONS=--max_old_space_size=6144"],
   };
 
   const imageTag = await buildRepo(repo, REPO_BRANCHES[repo]());
   await runTestsFromRepo(repo, imageTag, cmd, config);
 };
 
-const REPO_TEST_RUNNERS: Record<RepositorySuite, (network: NetworkName) => Promise<void>> = {
+const REPO_TEST_RUNNERS: Record<RepositorySuite, (rpcUrl: string, network: NetworkName) => Promise<void>> = {
   core: runCoreTests,
   "dual-governance": runDgTests,
   scripts: runScriptsTests,
@@ -138,6 +133,10 @@ const REPO_TEST_RUNNERS: Record<RepositorySuite, (network: NetworkName) => Promi
   stonks: runStonksTests,
 };
 
-export async function runRepoTests(repo: RepositorySuite, network: NetworkName) {
-  await REPO_TEST_RUNNERS[repo](network);
+export async function runRepoTests(
+  repo: RepositorySuite,
+  network: NetworkName,
+  rpcUrl = getDockerLocalRpcUrl(),
+): Promise<void> {
+  await REPO_TEST_RUNNERS[repo](rpcUrl, network);
 }

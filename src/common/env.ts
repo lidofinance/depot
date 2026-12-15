@@ -4,8 +4,7 @@ import { KnownError } from "./errors";
 import type { NetworkName } from "../network/network";
 
 export const ETH_LOCAL_RPC_PORT = () => getOptionalEnvVar("ETH_LOCAL_RPC_PORT", "8545");
-// A native Linux engine reaches host.docker.internal through the bridge gateway, so CI binds 0.0.0.0
-export const ETH_LOCAL_RPC_BIND_IP = () => getOptionalEnvVar("ETH_LOCAL_RPC_BIND_IP", "127.0.0.1");
+export const ETH_LOCAL_RPC_BIND_IP = () => getOptionalEnvVar("ETH_LOCAL_RPC_BIND_IP");
 
 export const ETH_MAINNET_RPC_URL = () => getRequiredEnvVar("ETH_MAINNET_RPC_URL");
 export const ETH_HOODI_RPC_URL = () => getRequiredEnvVar("ETH_HOODI_RPC_URL");

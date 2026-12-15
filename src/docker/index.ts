@@ -338,7 +338,9 @@ async function getLastCommitSha(org: string, repo: RepositorySuite, branch: stri
 
 function getTargetPlatformArgs(repo: RepositorySuite) {
   const override = env.IMAGE_PLATFORM(repo);
-  const arch = override ? override.split("/")[1] : os.arch();
+  const appleSilicon = os.platform() === "darwin" && os.arch() === "arm64";
+  const useAmd64 = appleSilicon && (repo === "core" || repo === "staking-modules");
+  const arch = override ? override.split("/")[1] : useAmd64 ? "amd64" : os.arch();
 
   // Convert Node.js arch to Docker arch
   const archMap: Record<string, string> = {

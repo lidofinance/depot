@@ -18,8 +18,8 @@ foundryup --install nightly
 Docker:
 
 - Docker Desktop: Memory ≥ 12 GB (the core suite is killed at 8 GB).
-- Apple Silicon: set `IMAGE_PLATFORM_CORE=linux/amd64` and `IMAGE_PLATFORM_STAKING_MODULES=linux/amd64` in `.env`.
-- Docker Engine on Linux, without Docker Desktop: add `ETH_LOCAL_RPC_BIND_IP=0.0.0.0` to `.env`. Depot starts the fork node on `127.0.0.1:8545` and test containers reach it through `host.docker.internal`; Docker Desktop forwards this address to the node, Docker Engine does not, so the node must listen on all interfaces.
+- On Apple Silicon, Core and staking-modules default to `linux/amd64`. Explicit `IMAGE_PLATFORM_*` settings take precedence.
+- On Linux, Depot connects test containers directly to its fork on the default Docker bridge. The host port stays on loopback. If you set `ETH_LOCAL_RPC_BIND_IP` or reuse an existing node, the suites use `host.docker.internal`. The node must then be reachable through the Docker host gateway.
 
 ### Windows (WSL2)
 

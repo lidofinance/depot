@@ -1,5 +1,6 @@
 import chalk from "chalk";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { EthereumProvider } from "hardhat/types/providers";
@@ -527,7 +528,7 @@ defineTask("omnibus:multi-test", "Runs tests for the given omnibus cross repo")
             }
 
             await runRepositorySuites(node.client, suites, (repository) =>
-              multiTestDeps.runRepoTests(repository, network),
+              multiTestDeps.runRepoTests(repository, network, node.suiteRpcUrl),
             );
           });
         } catch (error) {
@@ -931,6 +932,7 @@ interface LocalRpcNode {
   client: DevRpcClient;
   /** only a node started by us is stopped at the end */
   startedByUs: boolean;
+  suiteRpcUrl?: string;
 }
 
 async function stopLocalRpcNode() {
@@ -975,14 +977,22 @@ async function prepareLocalRpcNode(network: NetworkName, forkBlock?: bigint): Pr
   }
 
   logBlue(`Run ${name} container${forkBlock ? ` pinned to block ${forkBlock}` : ""}`);
+  const bindIp = env.ETH_LOCAL_RPC_BIND_IP();
   const container = await multiTestDeps.runImageInBackground(name, image, cmd, {
     Env: [`ETH_RPC_URL=${getRpcUrl(network)}`],
-    HostConfig: { PortBindings: { "8545/tcp": [{ HostIp: env.ETH_LOCAL_RPC_BIND_IP(), HostPort: port }] } },
+    HostConfig: { PortBindings: { "8545/tcp": [{ HostIp: bindIp ?? "127.0.0.1", HostPort: port }] } },
   });
 
   try {
     const client = await connectToStartedNode(network, port);
     await assertForkBlock(client, forkBlock);
+    // Native Linux cannot reach a loopback publication via host-gateway. Both containers share the bridge.
+    if (os.platform() === "linux" && !bindIp) {
+      const ip = (await container.inspect()).NetworkSettings.Networks.bridge?.IPAddress;
+      if (ip) {
+        return { client, startedByUs: true, suiteRpcUrl: `http://${ip}:8545` };
+      }
+    }
     return { client, startedByUs: true };
   } catch (error) {
     await stopContainer(container, name);

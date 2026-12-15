@@ -275,6 +275,7 @@ export class Omnibus<
           client,
           submittedProposalIds,
           executeVoteReceipt.blockNumber,
+          this.#config.proposalExecutionDayTime,
         );
         if (pendingCount === 0) {
           spinner.succeed(`Retrieved execution receipts for already executed DG proposals "${submittedProposalIds}".`);
@@ -340,7 +341,12 @@ export class Omnibus<
     const { voteId, submittedProposalIds, executeReceipt } = await this.#passOmnibus(client, undefined, vote);
     console.log(`Omnibus launched, aragon vote id = ${voteId}`);
     console.log(`Passing proposals: [${submittedProposalIds}]`);
-    await processPendingProposals(client, submittedProposalIds, executeReceipt.blockNumber);
+    await processPendingProposals(
+      client,
+      submittedProposalIds,
+      executeReceipt.blockNumber,
+      this.#config.proposalExecutionDayTime,
+    );
   }
 
   /**
@@ -394,7 +400,10 @@ export class Omnibus<
       submittedProposalIds.push(...passedVote.submittedProposalIds);
     };
 
-    const passProposals = async (proposalIds: bigint[] = submittedProposalIds) => {
+    const passProposals = async (
+      proposalIds: bigint[] = submittedProposalIds,
+      executionDayTime = this.#config.proposalExecutionDayTime,
+    ) => {
       for (const id of proposalIds) {
         if (!submittedProposalIds.includes(id)) {
           throw new Error(`Proposal ${id} was not submitted by this vote`);
@@ -404,7 +413,7 @@ export class Omnibus<
         throw new Error(`Vote is not executed. Make sure "testVote" method calls passOmnibus()`);
       }
       const pendingIds = proposalIds.filter((id) => !testedProposals.has(id));
-      const executeReceipts = await processPendingProposals(client, pendingIds, passed.executeBlock);
+      const executeReceipts = await processPendingProposals(client, pendingIds, passed.executeBlock, executionDayTime);
       executeReceipts.forEach((receipt, index) => {
         const id = pendingIds[index];
         const logs = new LogCollector(receipt.logs);

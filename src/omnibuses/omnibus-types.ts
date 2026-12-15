@@ -45,6 +45,9 @@ export interface OmnibusConfig<$Network extends NetworkName, $DeployedContracts 
   /** Recorded by `omnibus:launch --broadcast`: the id of the Aragon vote. */
   voteId?: number;
 
+  /** Fork only. Seconds after UTC midnight to target after the DG delays. */
+  proposalExecutionDayTime?: number;
+
   testVote: TestVoteFn<$DeployedContracts>;
   testProposal?: TestProposalFn<$DeployedContracts>;
   /** Final-state assertions after the whole vote is applied; also the check of an already executed vote. */
@@ -86,7 +89,7 @@ export interface TestProposalFnCtx<
   $DeployedContracts extends Record<string, Contract>,
 > extends TestFnCommonCtx<$DeployedContracts> {
   submittedProposalIds: bigint[];
-  passProposals: (proposalIds?: bigint[]) => Promise<PassProposalResult>;
+  passProposals: (proposalIds?: bigint[], executionDayTime?: number) => Promise<PassProposalResult>;
 }
 
 export interface TestProposalFn<$DeployedContracts extends Record<string, Contract>> {
