@@ -11,6 +11,8 @@ Turn the author's description into a Solidity payload and a TypeScript test of i
 
 Read the `OMNIBUS_DESCRIPTION` block and any `DG_PROPOSAL_DESCRIPTIONS` entries in the vote Markdown. If the author supplied the description separately, put that text into the scaffold. Inventory each action's target, caller, exact typed arguments, units, order and grouping using the description and repository.
 
+Use at most one Dual Governance (DG) proposal per vote by default. Group all actions that require DG into that proposal. Include multiple DG proposals only if the user explicitly requests them.
+
 Resolve payload-changing gaps before writing calls:
 
 - Addresses must come from the description or established repository context, not memory. If an explicit historical address differs from a current registry, resolve which deployment the author intends; keep the chosen address vote-local.
