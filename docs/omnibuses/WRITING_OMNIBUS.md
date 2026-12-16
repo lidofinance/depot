@@ -26,6 +26,8 @@ It fills the network, the `upgrade` flag, contract name and Voting address. CI a
 
 Write actions between the two `<!-- OMNIBUS_DESCRIPTION -->` markers. Specify targets, callers, amounts, units, limits and order. Each numbered item is one call of its parent; explicitly group several operations if they must share one Agent forward. Resolve any missing payload-changing inputs before implementation.
 
+Use at most one Dual Governance (DG) proposal per vote by default. Group all actions that require DG into that proposal. Include multiple DG proposals only if the user explicitly requests them.
+
 ### Exact Dual Governance metadata
 
 For every submitting vote item, supply one matching `### Item N` entry between the `<!-- DG_PROPOSAL_DESCRIPTIONS -->` markers. Its fenced text is the `metadata` argument passed to `submitProposal`. Omit the section for a vote without proposals. The [template Markdown](../../omnibuses/_omnibus_template/_omnibus_template.md) shows the shape.
