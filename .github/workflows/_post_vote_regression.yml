@@ -39,8 +39,9 @@ jobs:
       ETH_HOODI_RPC_URL: ${{ secrets.HOODI_RPC_URL }}
       ETHERSCAN_TOKEN: ${{ secrets.ETHERSCAN_TOKEN }}
       ETH_LOCAL_RPC_BIND_IP: "0.0.0.0"
-      # Use the Core test fixes from branch vote-2026-12-16 until they land
+      # Use the Core and Scripts test fixes for vote 208 until they land
       GIT_BRANCH_CORE: ${{ inputs.repo == 'core' && github.event.pull_request.number == 69 && 'vote-2026-12-16' || '' }}
+      GIT_BRANCH_SCRIPTS: ${{ inputs.repo == 'scripts' && github.event.pull_request.number == 69 && 'feat/vote-208' || '' }}
 
     steps:
       - name: Checkout depot repository
