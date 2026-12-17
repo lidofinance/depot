@@ -171,6 +171,63 @@ describe("Omnibus runtime completion", () => {
     sinon.assert.calledOnceWithExactly(client.revert, "0x01");
   });
 
+  describe("the final lines", () => {
+    /** The lines the run prints. */
+    async function printedBy(overrides: Parameters<typeof fixture>[0] = {}) {
+      const { omnibus, client } = await fixture(overrides);
+      const log = sinon.stub(console, "log");
+      await omnibus.test(client);
+      return log.getCalls().map((call) => String(call.args[0]));
+    }
+
+    it("call the run fully passed when every check ran", async () => {
+      const printed = await printedBy();
+
+      assert.include(printed.at(-1), "have passed successfully");
+      assert.isFalse(printed.some((line) => line.includes("NOT CHECKED")));
+    });
+
+    it("list a check a hook could not run and do not call the run fully passed", async () => {
+      const printed = await printedBy({
+        testFinalState: ({ notChecked }) => {
+          notChecked("the L2 check", "Set L2_RPC_URL to run it.");
+          return Promise.resolve();
+        },
+      });
+
+      const report = "NOT CHECKED: the L2 check. Set L2_RPC_URL to run it.";
+      const summaryStart = printed.findIndex((line) => line.includes("Checks for the"));
+      // printed when the hook reports it, and again in the summary
+      assert.isTrue(printed.slice(0, summaryStart).some((line) => line.includes(report)));
+      assert.isTrue(printed.slice(summaryStart).some((line) => line.includes(report)));
+      assert.include(printed.at(-1), "1 of its checks did NOT run");
+      assert.isFalse(printed.some((line) => line.includes("have passed successfully")));
+    });
+  });
+
+  it("tells every hook the stage of the vote", async () => {
+    const stages: string[] = [];
+    const { omnibus, client } = await fixture({
+      testVote: async ({ passOmnibus, stage }) => {
+        stages.push(stage);
+        const { voteEvents } = await passOmnibus();
+        calls.forEach((call) => voteEvents.item(call.title));
+      },
+      testProposal: async ({ passProposals, stage }) => {
+        stages.push(stage);
+        const { proposalEvents } = await passProposals();
+        proposalEvents.forEach((proposal) => proposal.call(0));
+      },
+      testFinalState: ({ stage }) => {
+        stages.push(stage);
+        return Promise.resolve();
+      },
+    });
+
+    assert.equal(await omnibus.test(client), "voting");
+    assert.deepEqual(stages, ["voting", "voting", "voting"]);
+  });
+
   it("runs reference setup before governance and isolates comparison before acceptance", async () => {
     const { omnibus, client, afterExecution } = await fixture();
     client.snapshot.onSecondCall().resolves("0x02");
