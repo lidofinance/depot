@@ -71,8 +71,8 @@ const runScriptsTests = async (client: DevRpcClient) => {
 const runDgTests = async () => {
   const repo = "dual-governance";
 
-  // `--load-accounts` collects stETH/wstETH holders first, as DG `.github/workflows/pull-request.yml` does
-  const cmd = ["npm", "run", "test:regressions", "--", "--load-accounts"];
+  // no `--load-accounts`: Blockscout blocks scripted requests, the holders committed in DG are used
+  const cmd = ["npm", "run", "test:regressions"];
 
   const config: Docker.ContainerCreateOptions = {
     Env: [`MAINNET_RPC_URL=${getDockerLocalRpcUrl()}`, "DEPLOY_ARTIFACT_FILE_NAME=deploy-artifact-mainnet.toml"],
