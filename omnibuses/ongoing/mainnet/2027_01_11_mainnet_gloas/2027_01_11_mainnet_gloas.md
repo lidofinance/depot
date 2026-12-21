@@ -1,0 +1,199 @@
+# Omnibus "2027-01-11 Mainnet Gloas"
+
+## Omnibus Description
+
+Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Items, order and titles follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8: the StakingRouter max top-up per block is not changed on mainnet. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered.
+
+<!-- OMNIBUS_DESCRIPTION -->
+
+1. Submit the Gloas upgrade to Dual Governance
+
+   1.1. Upgrade LidoLocator implementation
+   1.2. Upgrade PredepositGuarantee implementation
+   1.3. Upgrade TopUpGateway implementation
+   1.4. Upgrade ConsolidationBus implementation
+   1.5. Upgrade WithdrawalVault implementation
+   1.6. Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier
+   1.7. Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier
+   1.8. Unregister the old ConsolidationGateway from CircuitBreaker
+   1.9. Register the new ConsolidationGateway on CircuitBreaker
+   1.10. Revoke VERIFIER_ROLE on CSM from the old CSM Verifier
+   1.11. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM from the old CSM Verifier
+   1.12. Unregister the old CSM Verifier from CircuitBreaker
+   1.13. Grant VERIFIER_ROLE on CSM to the new CSM Verifier
+   1.14. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier
+   1.15. Register the new CSM Verifier on CircuitBreaker
+   1.16. Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
+   1.17. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
+   1.18. Unregister the old CSM 0x02 Verifier from CircuitBreaker
+   1.19. Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
+   1.20. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
+   1.21. Register the new CSM 0x02 Verifier on CircuitBreaker
+   1.22. Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
+   1.23. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
+   1.24. Unregister the old Curated Module v2 Verifier from CircuitBreaker
+   1.25. Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
+   1.26. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
+   1.27. Register the new Curated Module v2 Verifier on CircuitBreaker
+   1.28. Grant EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle to Aragon Agent
+   1.29. Set the max validators per report on ValidatorsExitBusOracle to 500
+   1.30. Revoke EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle from Aragon Agent
+   1.31. Grant ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker to Aragon Agent
+   1.32. Update OracleReportSanityChecker limits: exited 411975, consolidation 205875, max exit requested 11520
+   1.33. Revoke ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker from Aragon Agent
+   1.34. Grant MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle to Aragon Agent
+   1.35. Set the AccountingOracle consensus version to 7
+   1.36. Revoke MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle from Aragon Agent
+   1.37. Grant MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle to Aragon Agent
+   1.38. Set the ValidatorsExitBusOracle consensus version to 6
+   1.39. Revoke MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle from Aragon Agent
+   1.40. Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle to Aragon Agent
+   1.41. Set the CSM FeeOracle consensus version to 5
+   1.42. Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle from Aragon Agent
+   1.43. Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle to Aragon Agent
+   1.44. Set the CSM 0x02 FeeOracle consensus version to 5
+   1.45. Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle from Aragon Agent
+   1.46. Grant MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle to Aragon Agent
+   1.47. Set the Curated Module v2 FeeOracle consensus version to 5
+   1.48. Revoke MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle from Aragon Agent
+   1.49. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
+
+<!-- OMNIBUS_DESCRIPTION -->
+
+Items 1.1-1.48 are the 48 calls of one Aragon Agent forward, in this order. Item 1.49 is a separate call of the same proposal, made directly by the Dual Governance executor.
+
+## Dual Governance Proposal Descriptions
+
+<!-- DG_PROPOSAL_DESCRIPTIONS -->
+
+### Item 1
+
+```text
+Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits
+```
+
+<!-- DG_PROPOSAL_DESCRIPTIONS -->
+
+## Addresses
+
+Every address is a named constant in `Omnibus_2027_01_11_mainnet_gloas.sol` and again in `2027_01_11_mainnet_gloas.ts`. A source of the form `scripts` `configs/config_mainnet.py` `<NAME>` is the constant `<NAME>` of that file in [lidofinance/scripts](https://github.com/lidofinance/scripts) at commit `538a6d4d3ea27704e583782d6765d8a827232d27`. The ten `NEW_*` contracts are not deployed on mainnet yet: their addresses are `TODO` here and the zero address in the vote files.
+
+### Governance and infrastructure
+
+| Constant                     | Address                                      | Source                                                             |
+| ---------------------------- | -------------------------------------------- | ------------------------------------------------------------------ |
+| `VOTING`                     | `0x2e59A20f205bB85a89C53f1936454680651E618e` | `scripts` `configs/config_mainnet.py` `VOTING`                     |
+| `DUAL_GOVERNANCE`            | `0xC1db28B3301331277e307FDCfF8DE28242A4486E` | `scripts` `configs/config_mainnet.py` `DUAL_GOVERNANCE`            |
+| `AGENT`                      | `0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c` | `scripts` `configs/config_mainnet.py` `AGENT`                      |
+| `TIME_CONSTRAINTS`           | `0x2a30F5aC03187674553024296bed35Aa49749DDa` | `scripts` `configs/config_mainnet.py` `TIME_CONSTRAINTS`           |
+| `LIDO_LOCATOR`               | `0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb` | `scripts` `configs/config_mainnet.py` `LIDO_LOCATOR`               |
+| `STAKING_ROUTER`             | `0xFdDf38947aFB03C621C71b06C9C70bce73f12999` | `scripts` `configs/config_mainnet.py` `STAKING_ROUTER`             |
+| `WITHDRAWAL_VAULT`           | `0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f` | `scripts` `configs/config_mainnet.py` `WITHDRAWAL_VAULT`           |
+| `ACCOUNTING_ORACLE`          | `0x852deD011285fe67063a08005c71a85690503Cee` | `scripts` `configs/config_mainnet.py` `ACCOUNTING_ORACLE`          |
+| `VALIDATORS_EXIT_BUS_ORACLE` | `0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e` | `scripts` `configs/config_mainnet.py` `VALIDATORS_EXIT_BUS_ORACLE` |
+
+### Core contracts
+
+| Constant                                  | Address                                      | Source                                                                                                      |
+| ----------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `CIRCUIT_BREAKER`                         | `0x6019CB557978296BA3C08a7B73225C0975DFB2F7` | `scripts` `configs/config_mainnet.py` `CIRCUIT_BREAKER`                                                     |
+| `CIRCUIT_BREAKER_COMMITTEE`               | `0x8772E3a2D86B9347A2688f9bc1808A6d8917760C` | pauser of the old ConsolidationGateway, `scripts` `configs/config_mainnet.py` `CIRCUIT_BREAKER_COMMITTEE`   |
+| `PREDEPOSIT_GUARANTEE`                    | `0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3` | `scripts` `configs/config_mainnet.py` `PREDEPOSIT_GUARANTEE`                                                |
+| `TOP_UP_GATEWAY`                          | `0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374` | `scripts` `configs/config_mainnet.py` `TOP_UP_GATEWAY`                                                      |
+| `CONSOLIDATION_BUS`                       | `0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8` | `scripts` `configs/config_mainnet.py` `CONSOLIDATION_BUS`                                                   |
+| `OLD_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f` | the LidoLocator entry replaced by the vote, `scripts` `configs/config_mainnet.py` `VALIDATOR_EXIT_VERIFIER` |
+| `OLD_CONSOLIDATION_GATEWAY`               | `0x17be979344f2c2cC806229a532D92f8742C10462` | `scripts` `configs/config_mainnet.py` `CONSOLIDATION_GATEWAY`                                               |
+| `ORACLE_REPORT_SANITY_CHECKER`            | `0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9` | `scripts` `configs/config_mainnet.py` `ORACLE_REPORT_SANITY_CHECKER`                                        |
+| `NEW_LIDO_LOCATOR_IMPLEMENTATION`         | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
+| `NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION` | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
+| `NEW_TOP_UP_GATEWAY_IMPLEMENTATION`       | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
+| `NEW_CONSOLIDATION_BUS_IMPLEMENTATION`    | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
+| `NEW_WITHDRAWAL_VAULT_IMPLEMENTATION`     | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
+| `NEW_VALIDATOR_EXIT_DELAY_VERIFIER`       | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
+| `NEW_CONSOLIDATION_GATEWAY`               | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
+
+### CSM
+
+| Constant           | Address                                      | Source                                                                                                                             |
+| ------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `CSM`              | `0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F` | `scripts` `configs/config_mainnet.py` `CSM_ADDRESS`                                                                                |
+| `CSM_FEE_ORACLE`   | `0x4D4074628678Bd302921c20573EEa1ed38DdF7FB` | `scripts` `configs/config_mainnet.py` `CS_FEE_ORACLE_ADDRESS`                                                                      |
+| `CSM_COMMITTEE`    | `0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f` | pauser of the old CSM Verifier and of the new CSM and CSM 0x02 Verifiers, `scripts` `configs/config_mainnet.py` `CSM_COMMITTEE_MS` |
+| `OLD_CSM_VERIFIER` | `0xfce7aB839e55de77730716D05b3553e45ab3A5Ba` | `scripts` `configs/config_mainnet.py` `CS_VERIFIER_ADDRESS`                                                                        |
+| `NEW_CSM_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                                                                                        |
+
+### CSM 0x02
+
+| Constant               | Address                                      | Source                                                             |
+| ---------------------- | -------------------------------------------- | ------------------------------------------------------------------ |
+| `CSM0X02`              | `0x792Cd25e4aE3578375031FB55e048E163A804F7B` | `scripts` `configs/config_mainnet.py` `CSM0X02_ADDRESS`            |
+| `CSM0X02_FEE_ORACLE`   | `0x0fB5EC09Cc975d8E1aF43063e51882798814f311` | `scripts` `configs/config_mainnet.py` `CSM0X02_FEE_ORACLE_ADDRESS` |
+| `OLD_CSM0X02_VERIFIER` | `0x69b4C32a43565e768794D41b4A265F86dE61b861` | `scripts` `configs/config_mainnet.py` `CSM0X02_VERIFIER_ADDRESS`   |
+| `NEW_CSM0X02_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                        |
+
+### Curated Module v2
+
+| Constant             | Address                                      | Source                                                                                                                      |
+| -------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `CM_V2`              | `0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1` | `scripts` `configs/config_mainnet.py` `CURATED_V2_STAKING_MODULE_ADDRESS`                                                   |
+| `CM_V2_FEE_ORACLE`   | `0x8EeFCdbD984c30E472BcbF545783D051CB5114e5` | `scripts` `configs/config_mainnet.py` `CURATED_V2_FEE_ORACLE`                                                               |
+| `OLD_CM_V2_VERIFIER` | `0x8c9C8c8C91D6de09D256264B33E7C54794feb033` | `scripts` `configs/config_mainnet.py` `CURATED_V2_VERIFIER`                                                                 |
+| `CM_COMMITTEE`       | `0x2570e0b22AD904501dfB0d49575991ACB801dD91` | Curated Module committee, pauser of the old CM v2 Verifier, `scripts` `configs/config_mainnet.py` `CURATED_V2_COMMITTEE_MS` |
+| `NEW_CM_V2_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                                                                                 |
+
+### Used by the fork test only
+
+The addresses the fork test reads or impersonates; the vote does not call them.
+
+| Constant                       | Address                                      | Source                                                                  |
+| ------------------------------ | -------------------------------------------- | ----------------------------------------------------------------------- |
+| `EMERGENCY_PROTECTED_TIMELOCK` | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | `scripts` `configs/config_mainnet.py` `TIMELOCK`                        |
+| `ADMIN_EXECUTOR`               | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | `scripts` `configs/config_mainnet.py` `DUAL_GOVERNANCE_EXECUTORS` `[0]` |
+| `RESEAL_MANAGER`               | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | `scripts` `configs/config_mainnet.py` `RESEAL_MANAGER`                  |
+| `ORACLE_DAEMON_CONFIG`         | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | `scripts` `configs/config_mainnet.py` `ORACLE_DAEMON_CONFIG`            |
+
+## Values
+
+| Constant                                                                       | Value                                           | Source                                                                                                                                                                        |
+| ------------------------------------------------------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAINNET_GLOAS_SLOT` (test only)                                               | `16179200` (GLOAS_FORK_EPOCH 505600 \* 32)      | https://github.com/eth-clients/mainnet/blob/3a84741ff96881da10c59bc120a3636a3a6a5ecc/metadata/config.yaml#L62                                                                 |
+| `MAINNET_CAPELLA_SLOT` (test only)                                             | `6209536` (CAPELLA_FORK_EPOCH 194048 \* 32)     | https://github.com/eth-clients/mainnet/blob/3a84741ff96881da10c59bc120a3636a3a6a5ecc/metadata/config.yaml#L50                                                                 |
+| `SLOTS_PER_HISTORICAL_ROOT` (test only)                                        | `8192`                                          | https://github.com/ethereum/consensus-specs/blob/master/presets/mainnet/phase0.yaml#L42                                                                                       |
+| `VEBO_MAX_VALIDATORS_PER_REPORT`                                               | `500`                                           | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, https://github.com/lidofinance/lido-improvement-proposals/blob/b3d98d4142b5c2fa47dd3c1498ba348169a0e73f/LIPS/lip-43.md#L138 |
+| `ACCOUNTING_ORACLE_CONSENSUS_VERSION`                                          | `7` (previous `6`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+| `VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION`                                 | `6` (previous `5`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+| `FEE_ORACLE_CONSENSUS_VERSION`, CSM, CSM 0x02 and Curated Module v2 FeeOracles | `5` (previous `4`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+| `TIME_WINDOW_FROM`, `TIME_WINDOW_TO`                                           | `14 * 3600`, `23 * 3600` seconds of the UTC day | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+| `SECOND_OPINION_ORACLE`                                                        | zero address                                    | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+
+`setOracleReportLimits` receives this `LimitsList`, in the ABI order. The unchanged fields are the current mainnet values, read from `getOracleReportLimits()` of `ORACLE_REPORT_SANITY_CHECKER` at mainnet block 26677742; the three changed ones are marked and are the values of LIP-43 (https://github.com/lidofinance/lido-improvement-proposals/blob/b3d98d4142b5c2fa47dd3c1498ba348169a0e73f/LIPS/lip-43.md#L345-L347):
+
+| Field                                   | Value               |
+| --------------------------------------- | ------------------- |
+| `exitedEthAmountPerDayLimit`            | `411_975` (changed) |
+| `appearedEthAmountPerDayLimit`          | `57_600`            |
+| `annualBalanceIncreaseBPLimit`          | `1_000`             |
+| `simulatedShareRateDeviationBPLimit`    | `50`                |
+| `maxBalanceExitRequestedPerReportInEth` | `11_520` (changed)  |
+| `maxEffectiveBalanceWeightWCType01`     | `32`                |
+| `maxEffectiveBalanceWeightWCType02`     | `2_048`             |
+| `maxItemsPerExtraDataTransaction`       | `8`                 |
+| `maxNodeOperatorsPerExtraDataItem`      | `24`                |
+| `requestTimestampMargin`                | `7_680`             |
+| `maxPositiveTokenRebase`                | `750_000`           |
+| `maxCLBalanceDecreaseBP`                | `360`               |
+| `clBalanceOraclesErrorUpperBPLimit`     | `50`                |
+| `consolidationEthAmountPerDayLimit`     | `205_875` (changed) |
+| `exitedValidatorEthAmountLimit`         | `32`                |
+| `externalPendingBalanceCapEth`          | `300`               |
+
+Execute the DG proposal only after the current AccountingOracle report is fully processed, including all extra-data chunks, and before the next reference slot. The daily window of item 1.49 only checks time; report completion must be checked before enactment.
+
+## Interfaces and ABIs
+
+This vote adds no interface and no ABI; it uses the ones already in the repository.
+
+- `IWithdrawalsManagerProxy` (item 1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`.
+- Reads of the fork test: `AccessControlEnumerable`, `IPausable`, `ConsolidationGateway`, `ConsolidationGatewayGloas`, `ConsolidationBus`, `WithdrawalVault`. The four getters of the redeployed contracts that the fork test reads (`GLOAS_SLOT`, `CAPELLA_SLOT`, `SLOTS_PER_HISTORICAL_ROOT`, `WITHDRAWAL_CREDENTIALS`) are declared in the test itself.
+- Event ABI of the base oracle event helper (`src/omnibuses/expected-events/base-oracle.ts`): `BaseOracle`.
+- Reads of the acceptance suites: `TopUpGatewayGloas`, `ConsolidationGatewayGloas`.

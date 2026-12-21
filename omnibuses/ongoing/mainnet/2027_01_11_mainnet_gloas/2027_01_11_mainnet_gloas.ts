@@ -1,0 +1,951 @@
+import { assert } from "chai";
+import { rejects } from "node:assert/strict";
+import { Address, encodeErrorResult, Hex, keccak256, parseAbi, toHex } from "viem";
+
+import { AccessControl_ABI } from "@/abi/AccessControl.abi";
+import { AccessControlEnumerable_ABI } from "@/abi/AccessControlEnumerable.abi";
+import { AccountingOracle_ABI } from "@/abi/AccountingOracle.abi";
+import { CircuitBreaker_ABI } from "@/abi/CircuitBreaker.abi";
+import { ConsolidationBus_ABI } from "@/abi/ConsolidationBus.abi";
+import { ConsolidationGateway_ABI } from "@/abi/ConsolidationGateway.abi";
+import { ConsolidationGatewayGloas_ABI } from "@/abi/ConsolidationGatewayGloas.abi";
+import { CSFeeOracle_ABI } from "@/abi/CSFeeOracle.abi";
+import { CSVerifier_ABI } from "@/abi/CSVerifier.abi";
+import { EmergencyProtectedTimelock_ABI } from "@/abi/EmergencyProtectedTimelock.abi";
+import { IPausable_ABI } from "@/abi/IPausable.abi";
+import { LidoLocator_ABI } from "@/abi/LidoLocator.abi";
+import { OracleDaemonConfig_ABI } from "@/abi/OracleDaemonConfig.abi";
+import { OracleReportSanityChecker_ABI } from "@/abi/OracleReportSanityChecker.abi";
+import { OssifiableProxy_ABI } from "@/abi/OssifiableProxy.abi";
+import { PredepositGuarantee_ABI } from "@/abi/PredepositGuarantee.abi";
+import { StakingRouter_ABI } from "@/abi/StakingRouter.abi";
+import { TimeConstraints_ABI } from "@/abi/TimeConstraints.abi";
+import { ValidatorsExitBusOracle_ABI } from "@/abi/ValidatorsExitBusOracle.abi";
+import { WithdrawalsManagerProxy_ABI } from "@/abi/WithdrawalsManagerProxy.abi";
+import { WithdrawalVault_ABI } from "@/abi/WithdrawalVault.abi";
+import { contract } from "@/src/contracts";
+import { DevRpcClient } from "@/src/network";
+import { expectedEvents as ev, Omnibus } from "@/src/omnibuses";
+import { ProposalStatus } from "@/src/omnibuses/dual-governance";
+import { isRevertedWith } from "@/test/protocol/helpers/reverts";
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
+const AGENT = "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c";
+const EMERGENCY_PROTECTED_TIMELOCK = "0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316";
+const ADMIN_EXECUTOR = "0x23E0B465633FF5178808F4A75186E2F2F9537021";
+const TIME_CONSTRAINTS = "0x2a30F5aC03187674553024296bed35Aa49749DDa";
+
+// TODO: not deployed on mainnet yet
+const NEW_LIDO_LOCATOR_IMPLEMENTATION = "0x0000000000000000000000000000000000000000";
+const NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION = "0x0000000000000000000000000000000000000000";
+const NEW_TOP_UP_GATEWAY_IMPLEMENTATION = "0x0000000000000000000000000000000000000000";
+const NEW_CONSOLIDATION_BUS_IMPLEMENTATION = "0x0000000000000000000000000000000000000000";
+const NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = "0x0000000000000000000000000000000000000000";
+const NEW_VALIDATOR_EXIT_DELAY_VERIFIER = "0x0000000000000000000000000000000000000000";
+const NEW_CONSOLIDATION_GATEWAY = "0x0000000000000000000000000000000000000000";
+const NEW_CSM_VERIFIER = "0x0000000000000000000000000000000000000000";
+const NEW_CSM0X02_VERIFIER = "0x0000000000000000000000000000000000000000";
+const NEW_CM_V2_VERIFIER = "0x0000000000000000000000000000000000000000";
+
+const LIDO_LOCATOR = "0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb";
+const STAKING_ROUTER = "0xFdDf38947aFB03C621C71b06C9C70bce73f12999";
+const WITHDRAWAL_VAULT = "0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f";
+const ACCOUNTING_ORACLE = "0x852deD011285fe67063a08005c71a85690503Cee";
+const VALIDATORS_EXIT_BUS_ORACLE = "0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e";
+const CIRCUIT_BREAKER = "0x6019CB557978296BA3C08a7B73225C0975DFB2F7";
+const CIRCUIT_BREAKER_COMMITTEE = "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C";
+const RESEAL_MANAGER = "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24";
+const PREDEPOSIT_GUARANTEE = "0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3";
+const TOP_UP_GATEWAY = "0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374";
+const CONSOLIDATION_BUS = "0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8";
+const OLD_VALIDATOR_EXIT_DELAY_VERIFIER = "0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f";
+const OLD_CONSOLIDATION_GATEWAY = "0x17be979344f2c2cC806229a532D92f8742C10462";
+const ORACLE_REPORT_SANITY_CHECKER = "0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9";
+const ORACLE_DAEMON_CONFIG = "0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09";
+
+const CSM = "0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F";
+const CSM_FEE_ORACLE = "0x4D4074628678Bd302921c20573EEa1ed38DdF7FB";
+const CSM_COMMITTEE = "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f";
+const OLD_CSM_VERIFIER = "0xfce7aB839e55de77730716D05b3553e45ab3A5Ba";
+
+const CSM0X02 = "0x792Cd25e4aE3578375031FB55e048E163A804F7B";
+const CSM0X02_FEE_ORACLE = "0x0fB5EC09Cc975d8E1aF43063e51882798814f311";
+const OLD_CSM0X02_VERIFIER = "0x69b4C32a43565e768794D41b4A265F86dE61b861";
+
+const CM_V2 = "0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1";
+const CM_V2_FEE_ORACLE = "0x8EeFCdbD984c30E472BcbF545783D051CB5114e5";
+const OLD_CM_V2_VERIFIER = "0x8c9C8c8C91D6de09D256264B33E7C54794feb033";
+const CM_COMMITTEE = "0x2570e0b22AD904501dfB0d49575991ACB801dD91";
+
+const DEFAULT_ADMIN_ROLE = "0x0000000000000000000000000000000000000000000000000000000000000000";
+const PAUSE_ROLE = keccak256(toHex("PAUSE_ROLE"));
+const RESUME_ROLE = keccak256(toHex("RESUME_ROLE"));
+const ADD_CONSOLIDATION_REQUEST_ROLE = keccak256(toHex("ADD_CONSOLIDATION_REQUEST_ROLE"));
+const REPORT_VALIDATOR_EXITING_STATUS_ROLE = keccak256(toHex("REPORT_VALIDATOR_EXITING_STATUS_ROLE"));
+const VERIFIER_ROLE = keccak256(toHex("VERIFIER_ROLE"));
+const REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE = keccak256(toHex("REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE"));
+const MANAGE_CONSENSUS_VERSION_ROLE = keccak256(toHex("MANAGE_CONSENSUS_VERSION_ROLE"));
+const EXIT_REQUEST_LIMIT_MANAGER_ROLE = keccak256(toHex("EXIT_REQUEST_LIMIT_MANAGER_ROLE"));
+const ALL_LIMITS_MANAGER_ROLE = keccak256(toHex("ALL_LIMITS_MANAGER_ROLE"));
+
+const ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7n;
+const VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION = 6n;
+const FEE_ORACLE_CONSENSUS_VERSION = 5n;
+
+// The vote must leave this OracleDaemonConfig key unset: the limit is set on ValidatorsExitBusOracle instead
+const MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY = "MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT";
+const VEBO_MAX_VALIDATORS_PER_REPORT = 500n;
+
+const MAINNET_GLOAS_SLOT = 16_179_200n;
+const MAINNET_CAPELLA_SLOT = 6_209_536n;
+const SLOTS_PER_HISTORICAL_ROOT = 8192n;
+
+const TIME_WINDOW_FROM = 14 * 3600;
+const TIME_WINDOW_TO = 23 * 3600;
+const EXECUTION_DAY_TIME_INSIDE_WINDOW = 18 * 3600 + 30 * 60;
+const EXECUTION_DAY_TIME_BEFORE_WINDOW = 13 * 3600 + 30 * 60;
+const EXECUTION_DAY_TIME_AFTER_WINDOW = 23 * 3600 + 30 * 60;
+const EXECUTION_DAY_TIME_MAX_DRIFT = 60;
+const DAY_SECONDS = 86_400;
+
+const SENDER_NOT_PAUSER_REVERT = encodeErrorResult({ abi: CircuitBreaker_ABI, errorName: "SenderNotPauser" });
+const VALUE_DOESNT_EXIST_REVERT = encodeErrorResult({
+  abi: OracleDaemonConfig_ABI,
+  errorName: "ValueDoesntExist",
+  args: [MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY],
+});
+// the shared executor mines blocks before execute, so the reverted day time runs a few seconds past the aligned one
+const isDayTimeOutOfRangeRevert = (error: unknown, alignedDayTime: number) =>
+  Array.from({ length: EXECUTION_DAY_TIME_MAX_DRIFT }, (_, index) => index + 1).some((offset) =>
+    isRevertedWith(
+      error,
+      encodeErrorResult({
+        abi: TimeConstraints_ABI,
+        errorName: "DayTimeOutOfRange",
+        args: [alignedDayTime + offset, TIME_WINDOW_FROM, TIME_WINDOW_TO],
+      }),
+    ),
+  );
+
+const EXITED_ETH_AMOUNT_PER_DAY_LIMIT = 411_975n;
+const CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 205_875n;
+const MAX_BALANCE_EXIT_REQUESTED_PER_REPORT_IN_ETH = 11_520n;
+const ORACLE_REPORT_LIMITS = {
+  exitedEthAmountPerDayLimit: EXITED_ETH_AMOUNT_PER_DAY_LIMIT,
+  appearedEthAmountPerDayLimit: 57_600n,
+  annualBalanceIncreaseBPLimit: 1_000n,
+  simulatedShareRateDeviationBPLimit: 50n,
+  maxBalanceExitRequestedPerReportInEth: MAX_BALANCE_EXIT_REQUESTED_PER_REPORT_IN_ETH,
+  maxEffectiveBalanceWeightWCType01: 32n,
+  maxEffectiveBalanceWeightWCType02: 2_048n,
+  maxItemsPerExtraDataTransaction: 8n,
+  maxNodeOperatorsPerExtraDataItem: 24n,
+  requestTimestampMargin: 7_680n,
+  maxPositiveTokenRebase: 750_000n,
+  maxCLBalanceDecreaseBP: 360n,
+  clBalanceOraclesErrorUpperBPLimit: 50n,
+  consolidationEthAmountPerDayLimit: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT,
+  exitedValidatorEthAmountLimit: 32n,
+  externalPendingBalanceCapEth: 300n,
+};
+const SECOND_OPINION_ORACLE = "0x0000000000000000000000000000000000000000";
+
+const gloasAbi = parseAbi([
+  "function GLOAS_SLOT() view returns (uint64)",
+  "function CAPELLA_SLOT() view returns (uint64)",
+  "function SLOTS_PER_HISTORICAL_ROOT() view returns (uint64)",
+  "function WITHDRAWAL_CREDENTIALS() view returns (bytes32)",
+]);
+
+const ITEM_TITLE = "Submit the Gloas upgrade to Dual Governance";
+
+const contracts = {
+  timelock: contract(EmergencyProtectedTimelock_ABI, EMERGENCY_PROTECTED_TIMELOCK, "EmergencyProtectedTimelock"),
+  timeConstraints: contract(TimeConstraints_ABI, TIME_CONSTRAINTS, "TimeConstraints"),
+  locator: contract(LidoLocator_ABI, LIDO_LOCATOR, "LidoLocator"),
+  locatorProxy: contract(OssifiableProxy_ABI, LIDO_LOCATOR, "LidoLocator"),
+  predepositGuaranteeProxy: contract(OssifiableProxy_ABI, PREDEPOSIT_GUARANTEE, "PredepositGuarantee"),
+  topUpGatewayProxy: contract(OssifiableProxy_ABI, TOP_UP_GATEWAY, "TopUpGateway"),
+  consolidationBusProxy: contract(OssifiableProxy_ABI, CONSOLIDATION_BUS, "ConsolidationBus"),
+  withdrawalVaultProxy: contract(WithdrawalsManagerProxy_ABI, WITHDRAWAL_VAULT, "WithdrawalVault"),
+  withdrawalVault: contract(WithdrawalVault_ABI, WITHDRAWAL_VAULT, "WithdrawalVault"),
+  consolidationBus: contract(ConsolidationBus_ABI, CONSOLIDATION_BUS, "ConsolidationBus"),
+  predepositGuarantee: contract(PredepositGuarantee_ABI, PREDEPOSIT_GUARANTEE, "PredepositGuarantee"),
+  stakingRouter: contract(StakingRouter_ABI, STAKING_ROUTER, "StakingRouter"),
+  circuitBreaker: contract(CircuitBreaker_ABI, CIRCUIT_BREAKER, "CircuitBreaker"),
+  oldConsolidationGateway: contract(ConsolidationGateway_ABI, OLD_CONSOLIDATION_GATEWAY, "ConsolidationGateway"),
+  newConsolidationGateway: contract(ConsolidationGatewayGloas_ABI, NEW_CONSOLIDATION_GATEWAY, "ConsolidationGateway"),
+  sanityChecker: contract(OracleReportSanityChecker_ABI, ORACLE_REPORT_SANITY_CHECKER, "OracleReportSanityChecker"),
+  oracleDaemonConfig: contract(OracleDaemonConfig_ABI, ORACLE_DAEMON_CONFIG, "OracleDaemonConfig"),
+  validatorsExitBusOracle: contract(ValidatorsExitBusOracle_ABI, VALIDATORS_EXIT_BUS_ORACLE, "ValidatorsExitBusOracle"),
+  accountingOracle: contract(AccountingOracle_ABI, ACCOUNTING_ORACLE, "AccountingOracle"),
+  csmFeeOracle: contract(CSFeeOracle_ABI, CSM_FEE_ORACLE, "CSMFeeOracle"),
+  csm0x02FeeOracle: contract(CSFeeOracle_ABI, CSM0X02_FEE_ORACLE, "CSM0x02FeeOracle"),
+  cmV2FeeOracle: contract(CSFeeOracle_ABI, CM_V2_FEE_ORACLE, "CuratedModuleV2FeeOracle"),
+  csm: contract(AccessControl_ABI, CSM, "CSM"),
+  csm0x02: contract(AccessControl_ABI, CSM0X02, "CSM0x02"),
+  cmV2: contract(AccessControl_ABI, CM_V2, "CuratedModuleV2"),
+};
+
+const sorted = (addresses: readonly Address[]) => addresses.map((address) => address.toLowerCase()).sort();
+
+async function readRoleMembers(client: DevRpcClient, target: Address, role: Hex) {
+  const accessControl = contract(AccessControlEnumerable_ABI, target);
+  const count = await client.read(accessControl, "getRoleMemberCount", [role]);
+  const members: Address[] = [];
+  for (let index = 0n; index < count; index++) {
+    members.push(await client.read(accessControl, "getRoleMember", [role, index]));
+  }
+  return sorted(members);
+}
+
+async function checkRoleMembers(client: DevRpcClient, target: Address, role: Hex, expected: readonly Address[]) {
+  assert.deepEqual(await readRoleMembers(client, target, role), sorted(expected), `Members of ${role} on ${target}`);
+}
+
+async function hasRole(client: DevRpcClient, target: Address, role: Hex, account: Address) {
+  return client.read(contract(AccessControl_ABI, target), "hasRole", [role, account]);
+}
+
+async function isPaused(client: DevRpcClient, target: Address) {
+  return client.read(contract(IPausable_ABI, target), "isPaused");
+}
+
+async function getPauser(client: DevRpcClient, pausable: Address) {
+  return client.read(contracts.circuitBreaker, "getPauser", [pausable]);
+}
+
+async function checkNewVerifierBeforeVote(client: DevRpcClient, newVerifier: Address) {
+  assert.isFalse(await isPaused(client, newVerifier), `New verifier ${newVerifier} is paused`);
+  assert.isTrue(await hasRole(client, newVerifier, PAUSE_ROLE, CIRCUIT_BREAKER));
+  assert.isTrue(await hasRole(client, newVerifier, PAUSE_ROLE, RESEAL_MANAGER));
+  assert.isTrue(await hasRole(client, newVerifier, RESUME_ROLE, RESEAL_MANAGER));
+}
+
+async function checkModuleVerifierBeforeVote(
+  client: DevRpcClient,
+  {
+    module,
+    oldVerifier,
+    newVerifier,
+    committee,
+  }: Record<"module" | "oldVerifier" | "newVerifier" | "committee", Address>,
+) {
+  const stakingModule = (await client.read(contracts.stakingRouter, "getStakingModules")).find(
+    ({ stakingModuleAddress }) => stakingModuleAddress.toLowerCase() === module.toLowerCase(),
+  );
+  assert.isDefined(stakingModule, `Staking module ${module} is not registered`);
+  assert.equal(
+    await client.read(contract(gloasAbi, newVerifier), "WITHDRAWAL_CREDENTIALS"),
+    await client.read(contracts.stakingRouter, "getStakingModuleWithdrawalCredentials", [BigInt(stakingModule!.id)]),
+  );
+  await checkNewVerifierBeforeVote(client, newVerifier);
+  assert.isTrue(await hasRole(client, module, VERIFIER_ROLE, oldVerifier));
+  assert.isTrue(await hasRole(client, module, REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE, oldVerifier));
+  assert.isFalse(await hasRole(client, module, VERIFIER_ROLE, newVerifier));
+  assert.isFalse(await hasRole(client, module, REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE, newVerifier));
+  assert.equal(await getPauser(client, oldVerifier), committee);
+  assert.equal(await getPauser(client, newVerifier), ZERO_ADDRESS);
+}
+
+async function checkModuleVerifierAfterVote(
+  client: DevRpcClient,
+  {
+    module,
+    oldVerifier,
+    newVerifier,
+    committee,
+  }: Record<"module" | "oldVerifier" | "newVerifier" | "committee", Address>,
+) {
+  assert.isTrue(await hasRole(client, module, VERIFIER_ROLE, newVerifier));
+  assert.isTrue(await hasRole(client, module, REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE, newVerifier));
+  assert.isFalse(await hasRole(client, module, VERIFIER_ROLE, oldVerifier));
+  assert.isFalse(await hasRole(client, module, REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE, oldVerifier));
+
+  assert.equal(await client.read(contract(CSVerifier_ABI, newVerifier), "MODULE"), module);
+  await checkRoleMembers(client, newVerifier, DEFAULT_ADMIN_ROLE, [AGENT]);
+  assert.isTrue(await hasRole(client, newVerifier, PAUSE_ROLE, CIRCUIT_BREAKER));
+  assert.isTrue(await hasRole(client, newVerifier, PAUSE_ROLE, RESEAL_MANAGER));
+  assert.isTrue(await hasRole(client, newVerifier, RESUME_ROLE, RESEAL_MANAGER));
+  assert.equal(
+    await client.read(contract(AccessControlEnumerable_ABI, newVerifier), "getRoleMemberCount", [PAUSE_ROLE]),
+    2n,
+  );
+  assert.equal(
+    await client.read(contract(AccessControlEnumerable_ABI, newVerifier), "getRoleMemberCount", [RESUME_ROLE]),
+    1n,
+  );
+
+  assert.equal(await getPauser(client, newVerifier), committee);
+  assert.equal(await getPauser(client, oldVerifier), ZERO_ADDRESS);
+}
+
+async function checkCommitteePausesOnlyNewPausable(
+  client: DevRpcClient,
+  {
+    name,
+    oldPausable,
+    newPausable,
+    committee,
+  }: { name: string } & Record<"oldPausable" | "newPausable" | "committee", Address>,
+) {
+  await client.withSnapshot(async () => {
+    await client.impersonate(committee, 10n ** 18n);
+    try {
+      await rejects(
+        client.simulate(contracts.circuitBreaker, "pause", [oldPausable], { from: committee }),
+        (error: unknown) => isRevertedWith(error, SENDER_NOT_PAUSER_REVERT),
+        `${name}: the old pausable is still pausable by its committee`,
+      );
+
+      assert.isFalse(await isPaused(client, newPausable), `New ${name} is paused`);
+      await client.write(contracts.circuitBreaker, "pause", [newPausable], { from: committee });
+      assert.isTrue(await isPaused(client, newPausable), `New ${name} is not paused by CircuitBreaker`);
+      assert.isFalse(await isPaused(client, oldPausable), `Old ${name} is paused`);
+    } finally {
+      await client.stopImpersonating(committee);
+    }
+  });
+}
+
+/**
+ * Moves the chain so that the proposal, scheduled right away and executed after the timelock delay,
+ * is executed at `dayTime` seconds after a UTC midnight.
+ */
+async function alignProposalExecution(client: DevRpcClient, proposalId: bigint, dayTime: number) {
+  const [{ submittedAt }, afterSubmitDelay, afterScheduleDelay, chainTime] = await Promise.all([
+    client.read(contracts.timelock, "getProposalDetails", [proposalId]),
+    client.read(contracts.timelock, "getAfterSubmitDelay", []),
+    client.read(contracts.timelock, "getAfterScheduleDelay", []),
+    client.getChainTime(),
+  ]);
+  const earliestSchedule = Math.max(chainTime + 1, submittedAt + afterSubmitDelay + 1);
+  const earliestExecution = earliestSchedule + afterScheduleDelay;
+  const executionDayStart = earliestExecution - (earliestExecution % DAY_SECONDS);
+  const execution =
+    executionDayStart + dayTime < earliestExecution
+      ? executionDayStart + DAY_SECONDS + dayTime
+      : executionDayStart + dayTime;
+  await client.setTime(execution - afterScheduleDelay);
+}
+
+export default Omnibus.create({
+  network: "mainnet",
+  upgrade: true,
+
+  testVote: async ({ client, deployment, passOmnibus }) => {
+    const proposalsCountBefore = await client.read(contracts.timelock, "getProposalsCount");
+
+    const { voteEvents, voteId, submittedProposalIds } = await passOmnibus();
+
+    voteEvents.item(ITEM_TITLE);
+
+    assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
+
+    assert.equal(await client.read(contracts.timelock, "getProposalsCount"), proposalsCountBefore + 1n);
+    assert.deepEqual(submittedProposalIds, [proposalsCountBefore + 1n]);
+    const [proposalId] = submittedProposalIds;
+    const { executor } = await client.read(contracts.timelock, "getProposalDetails", [proposalId]);
+    assert.equal(executor, ADMIN_EXECUTOR);
+  },
+
+  testProposal: async ({ client, passProposals, submittedProposalIds }) => {
+    const {
+      locator,
+      locatorProxy,
+      stakingRouter,
+      circuitBreaker,
+      oldConsolidationGateway,
+      newConsolidationGateway,
+      sanityChecker,
+      oracleDaemonConfig,
+      validatorsExitBusOracle,
+      accountingOracle,
+      csmFeeOracle,
+      csm0x02FeeOracle,
+      cmV2FeeOracle,
+    } = contracts;
+    const [proposalId] = submittedProposalIds;
+
+    assert.notEqual(
+      (await client.read(locatorProxy, "proxy__getImplementation")).toLowerCase(),
+      NEW_LIDO_LOCATOR_IMPLEMENTATION.toLowerCase(),
+    );
+    assert.equal(await client.read(locator, "validatorExitDelayVerifier"), OLD_VALIDATOR_EXIT_DELAY_VERIFIER);
+    assert.equal(await client.read(locator, "consolidationGateway"), OLD_CONSOLIDATION_GATEWAY);
+
+    assert.isTrue(
+      await client.read(stakingRouter, "hasRole", [
+        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        OLD_VALIDATOR_EXIT_DELAY_VERIFIER,
+      ]),
+    );
+    assert.isFalse(
+      await client.read(stakingRouter, "hasRole", [
+        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
+      ]),
+    );
+
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, DEFAULT_ADMIN_ROLE, [AGENT]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, RESUME_ROLE, [RESEAL_MANAGER]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, ADD_CONSOLIDATION_REQUEST_ROLE, [CONSOLIDATION_BUS]);
+    assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
+    assert.equal(await getPauser(client, NEW_CONSOLIDATION_GATEWAY), ZERO_ADDRESS);
+
+    assert.equal(
+      await client.read(contract(WithdrawalVault_ABI, NEW_WITHDRAWAL_VAULT_IMPLEMENTATION), "CONSOLIDATION_GATEWAY"),
+      NEW_CONSOLIDATION_GATEWAY,
+    );
+
+    assert.equal(
+      await client.read(contract(PredepositGuarantee_ABI, NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION), "DEPOSIT_DOMAIN"),
+      await client.read(contracts.predepositGuarantee, "DEPOSIT_DOMAIN"),
+    );
+
+    const newValidatorExitDelayVerifier = contract(gloasAbi, NEW_VALIDATOR_EXIT_DELAY_VERIFIER);
+    assert.equal(await client.read(newValidatorExitDelayVerifier, "CAPELLA_SLOT"), MAINNET_CAPELLA_SLOT);
+    assert.equal(
+      await client.read(newValidatorExitDelayVerifier, "SLOTS_PER_HISTORICAL_ROOT"),
+      SLOTS_PER_HISTORICAL_ROOT,
+    );
+
+    await checkModuleVerifierBeforeVote(client, {
+      module: CSM,
+      oldVerifier: OLD_CSM_VERIFIER,
+      newVerifier: NEW_CSM_VERIFIER,
+      committee: CSM_COMMITTEE,
+    });
+    await checkModuleVerifierBeforeVote(client, {
+      module: CSM0X02,
+      oldVerifier: OLD_CSM0X02_VERIFIER,
+      newVerifier: NEW_CSM0X02_VERIFIER,
+      committee: CSM_COMMITTEE,
+    });
+    await checkModuleVerifierBeforeVote(client, {
+      module: CM_V2,
+      oldVerifier: OLD_CM_V2_VERIFIER,
+      newVerifier: NEW_CM_V2_VERIFIER,
+      committee: CM_COMMITTEE,
+    });
+
+    assert.equal(await client.read(accountingOracle, "getConsensusVersion"), ACCOUNTING_ORACLE_CONSENSUS_VERSION - 1n);
+    assert.equal(
+      await client.read(validatorsExitBusOracle, "getConsensusVersion"),
+      VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION - 1n,
+    );
+    assert.equal(await client.read(csmFeeOracle, "getConsensusVersion"), FEE_ORACLE_CONSENSUS_VERSION - 1n);
+    assert.equal(await client.read(csm0x02FeeOracle, "getConsensusVersion"), FEE_ORACLE_CONSENSUS_VERSION - 1n);
+    assert.equal(await client.read(cmV2FeeOracle, "getConsensusVersion"), FEE_ORACLE_CONSENSUS_VERSION - 1n);
+
+    assert.notEqual(
+      await client.read(validatorsExitBusOracle, "getMaxValidatorsPerReport"),
+      VEBO_MAX_VALIDATORS_PER_REPORT,
+    );
+    await checkRoleMembers(client, VALIDATORS_EXIT_BUS_ORACLE, EXIT_REQUEST_LIMIT_MANAGER_ROLE, []);
+    await rejects(
+      client.read(oracleDaemonConfig, "get", [MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY]),
+      (error: unknown) => isRevertedWith(error, VALUE_DOESNT_EXIST_REVERT),
+    );
+
+    assert.equal(await client.read(sanityChecker, "secondOpinionOracle"), SECOND_OPINION_ORACLE);
+
+    const oldConsolidationLimitsBefore = (
+      await client.read(oldConsolidationGateway, "getConsolidationRequestLimitFullInfo")
+    ).slice(0, 3);
+    assert.deepEqual(
+      (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
+      oldConsolidationLimitsBefore,
+    );
+
+    await client.withSnapshot(async () => {
+      await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_BEFORE_WINDOW);
+      await rejects(passProposals(), (error: unknown) =>
+        isDayTimeOutOfRangeRevert(error, EXECUTION_DAY_TIME_BEFORE_WINDOW),
+      );
+    });
+    await client.withSnapshot(async () => {
+      await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_AFTER_WINDOW);
+      await rejects(passProposals(), (error: unknown) =>
+        isDayTimeOutOfRangeRevert(error, EXECUTION_DAY_TIME_AFTER_WINDOW),
+      );
+    });
+
+    await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_INSIDE_WINDOW);
+    const [proposal] = (await passProposals()).proposalEvents;
+    assert.equal(
+      (await client.read(contracts.timelock, "getProposalDetails", [proposalId])).status,
+      ProposalStatus.Executed,
+    );
+
+    proposal.call(0, [
+      // 1.1
+      ev.proxy.upgraded(contracts.locatorProxy, { implementation: NEW_LIDO_LOCATOR_IMPLEMENTATION }),
+      // 1.2
+      ev.proxy.upgraded(contracts.predepositGuaranteeProxy, {
+        implementation: NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION,
+      }),
+      // 1.3
+      ev.proxy.upgraded(contracts.topUpGatewayProxy, { implementation: NEW_TOP_UP_GATEWAY_IMPLEMENTATION }),
+      // 1.4
+      ev.proxy.upgraded(contracts.consolidationBusProxy, { implementation: NEW_CONSOLIDATION_BUS_IMPLEMENTATION }),
+      // 1.5
+      ev.proxy.upgraded(contracts.withdrawalVaultProxy, { implementation: NEW_WITHDRAWAL_VAULT_IMPLEMENTATION }),
+      // 1.6
+      ev.accessControl.roleRevoked(stakingRouter, {
+        role: REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        from: OLD_VALIDATOR_EXIT_DELAY_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.7
+      ev.accessControl.roleGranted(stakingRouter, {
+        role: REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        to: NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.8
+      ev.circuitBreaker.pauserSet(circuitBreaker, {
+        pausable: OLD_CONSOLIDATION_GATEWAY,
+        previousPauser: CIRCUIT_BREAKER_COMMITTEE,
+        newPauser: ZERO_ADDRESS,
+      }),
+      // 1.9
+      [
+        ...ev.circuitBreaker.pauserSet(circuitBreaker, {
+          pausable: NEW_CONSOLIDATION_GATEWAY,
+          previousPauser: ZERO_ADDRESS,
+          newPauser: CIRCUIT_BREAKER_COMMITTEE,
+        }),
+        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CIRCUIT_BREAKER_COMMITTEE }),
+      ],
+      // 1.10
+      ev.accessControl.roleRevoked(contracts.csm, { role: VERIFIER_ROLE, from: OLD_CSM_VERIFIER, sender: AGENT }),
+      // 1.11
+      ev.accessControl.roleRevoked(contracts.csm, {
+        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+        from: OLD_CSM_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.12
+      ev.circuitBreaker.pauserSet(circuitBreaker, {
+        pausable: OLD_CSM_VERIFIER,
+        previousPauser: CSM_COMMITTEE,
+        newPauser: ZERO_ADDRESS,
+      }),
+      // 1.13
+      ev.accessControl.roleGranted(contracts.csm, { role: VERIFIER_ROLE, to: NEW_CSM_VERIFIER, sender: AGENT }),
+      // 1.14
+      ev.accessControl.roleGranted(contracts.csm, {
+        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+        to: NEW_CSM_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.15
+      [
+        ...ev.circuitBreaker.pauserSet(circuitBreaker, {
+          pausable: NEW_CSM_VERIFIER,
+          previousPauser: ZERO_ADDRESS,
+          newPauser: CSM_COMMITTEE,
+        }),
+        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CSM_COMMITTEE }),
+      ],
+      // 1.16
+      ev.accessControl.roleRevoked(contracts.csm0x02, {
+        role: VERIFIER_ROLE,
+        from: OLD_CSM0X02_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.17
+      ev.accessControl.roleRevoked(contracts.csm0x02, {
+        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+        from: OLD_CSM0X02_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.18
+      ev.circuitBreaker.pauserSet(circuitBreaker, {
+        pausable: OLD_CSM0X02_VERIFIER,
+        previousPauser: CSM_COMMITTEE,
+        newPauser: ZERO_ADDRESS,
+      }),
+      // 1.19
+      ev.accessControl.roleGranted(contracts.csm0x02, { role: VERIFIER_ROLE, to: NEW_CSM0X02_VERIFIER, sender: AGENT }),
+      // 1.20
+      ev.accessControl.roleGranted(contracts.csm0x02, {
+        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+        to: NEW_CSM0X02_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.21
+      [
+        ...ev.circuitBreaker.pauserSet(circuitBreaker, {
+          pausable: NEW_CSM0X02_VERIFIER,
+          previousPauser: ZERO_ADDRESS,
+          newPauser: CSM_COMMITTEE,
+        }),
+        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CSM_COMMITTEE }),
+      ],
+      // 1.22
+      ev.accessControl.roleRevoked(contracts.cmV2, { role: VERIFIER_ROLE, from: OLD_CM_V2_VERIFIER, sender: AGENT }),
+      // 1.23
+      ev.accessControl.roleRevoked(contracts.cmV2, {
+        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+        from: OLD_CM_V2_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.24
+      ev.circuitBreaker.pauserSet(circuitBreaker, {
+        pausable: OLD_CM_V2_VERIFIER,
+        previousPauser: CM_COMMITTEE,
+        newPauser: ZERO_ADDRESS,
+      }),
+      // 1.25
+      ev.accessControl.roleGranted(contracts.cmV2, { role: VERIFIER_ROLE, to: NEW_CM_V2_VERIFIER, sender: AGENT }),
+      // 1.26
+      ev.accessControl.roleGranted(contracts.cmV2, {
+        role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+        to: NEW_CM_V2_VERIFIER,
+        sender: AGENT,
+      }),
+      // 1.27
+      [
+        ...ev.circuitBreaker.pauserSet(circuitBreaker, {
+          pausable: NEW_CM_V2_VERIFIER,
+          previousPauser: ZERO_ADDRESS,
+          newPauser: CM_COMMITTEE,
+        }),
+        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CM_COMMITTEE }),
+      ],
+      // 1.28
+      ev.accessControl.roleGranted(validatorsExitBusOracle, {
+        role: EXIT_REQUEST_LIMIT_MANAGER_ROLE,
+        to: AGENT,
+        sender: AGENT,
+      }),
+      // 1.29
+      ev.validatorsExitBusOracle.maxValidatorsPerReportSet(validatorsExitBusOracle, {
+        maxValidatorsPerReport: VEBO_MAX_VALIDATORS_PER_REPORT,
+      }),
+      // 1.30
+      ev.accessControl.roleRevoked(validatorsExitBusOracle, {
+        role: EXIT_REQUEST_LIMIT_MANAGER_ROLE,
+        from: AGENT,
+        sender: AGENT,
+      }),
+      // 1.31
+      ev.accessControl.roleGranted(sanityChecker, { role: ALL_LIMITS_MANAGER_ROLE, to: AGENT, sender: AGENT }),
+      // 1.32
+      [
+        ...ev.oracleReportSanityChecker.exitedEthAmountPerDayLimitSet(sanityChecker, {
+          limit: EXITED_ETH_AMOUNT_PER_DAY_LIMIT,
+        }),
+        ...ev.oracleReportSanityChecker.consolidationEthAmountPerDayLimitSet(sanityChecker, {
+          limit: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT,
+        }),
+        ...ev.oracleReportSanityChecker.maxBalanceExitRequestedPerReportInEthSet(sanityChecker, {
+          limit: MAX_BALANCE_EXIT_REQUESTED_PER_REPORT_IN_ETH,
+        }),
+      ],
+      // 1.33
+      ev.accessControl.roleRevoked(sanityChecker, { role: ALL_LIMITS_MANAGER_ROLE, from: AGENT, sender: AGENT }),
+      // 1.34
+      ev.accessControl.roleGranted(accountingOracle, {
+        role: MANAGE_CONSENSUS_VERSION_ROLE,
+        to: AGENT,
+        sender: AGENT,
+      }),
+      // 1.35
+      ev.baseOracle.consensusVersionSet(accountingOracle, {
+        version: ACCOUNTING_ORACLE_CONSENSUS_VERSION,
+        prevVersion: ACCOUNTING_ORACLE_CONSENSUS_VERSION - 1n,
+      }),
+      // 1.36
+      ev.accessControl.roleRevoked(accountingOracle, {
+        role: MANAGE_CONSENSUS_VERSION_ROLE,
+        from: AGENT,
+        sender: AGENT,
+      }),
+      // 1.37
+      ev.accessControl.roleGranted(validatorsExitBusOracle, {
+        role: MANAGE_CONSENSUS_VERSION_ROLE,
+        to: AGENT,
+        sender: AGENT,
+      }),
+      // 1.38
+      ev.baseOracle.consensusVersionSet(validatorsExitBusOracle, {
+        version: VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION,
+        prevVersion: VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION - 1n,
+      }),
+      // 1.39
+      ev.accessControl.roleRevoked(validatorsExitBusOracle, {
+        role: MANAGE_CONSENSUS_VERSION_ROLE,
+        from: AGENT,
+        sender: AGENT,
+      }),
+      // 1.40
+      ev.accessControl.roleGranted(csmFeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, to: AGENT, sender: AGENT }),
+      // 1.41
+      ev.baseOracle.consensusVersionSet(csmFeeOracle, {
+        version: FEE_ORACLE_CONSENSUS_VERSION,
+        prevVersion: FEE_ORACLE_CONSENSUS_VERSION - 1n,
+      }),
+      // 1.42
+      ev.accessControl.roleRevoked(csmFeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, from: AGENT, sender: AGENT }),
+      // 1.43
+      ev.accessControl.roleGranted(csm0x02FeeOracle, {
+        role: MANAGE_CONSENSUS_VERSION_ROLE,
+        to: AGENT,
+        sender: AGENT,
+      }),
+      // 1.44
+      ev.baseOracle.consensusVersionSet(csm0x02FeeOracle, {
+        version: FEE_ORACLE_CONSENSUS_VERSION,
+        prevVersion: FEE_ORACLE_CONSENSUS_VERSION - 1n,
+      }),
+      // 1.45
+      ev.accessControl.roleRevoked(csm0x02FeeOracle, {
+        role: MANAGE_CONSENSUS_VERSION_ROLE,
+        from: AGENT,
+        sender: AGENT,
+      }),
+      // 1.46
+      ev.accessControl.roleGranted(cmV2FeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, to: AGENT, sender: AGENT }),
+      // 1.47
+      ev.baseOracle.consensusVersionSet(cmV2FeeOracle, {
+        version: FEE_ORACLE_CONSENSUS_VERSION,
+        prevVersion: FEE_ORACLE_CONSENSUS_VERSION - 1n,
+      }),
+      // 1.48
+      ev.accessControl.roleRevoked(cmV2FeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, from: AGENT, sender: AGENT }),
+    ]);
+    // 1.49
+    proposal.call(
+      1,
+      ev.timeConstraints.timeWithinDayTimeChecked(contracts.timeConstraints, {
+        startDayTime: TIME_WINDOW_FROM,
+        endDayTime: TIME_WINDOW_TO,
+      }),
+    );
+
+    // the new ConsolidationGateway keeps the limits of the old one, its consumed budget resets with the contract
+    assert.deepEqual(
+      (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
+      oldConsolidationLimitsBefore,
+    );
+  },
+
+  testFinalState: async ({ client, checks }) => {
+    const {
+      locator,
+      locatorProxy,
+      stakingRouter,
+      oldConsolidationGateway,
+      newConsolidationGateway,
+      sanityChecker,
+      oracleDaemonConfig,
+      validatorsExitBusOracle,
+      accountingOracle,
+      csmFeeOracle,
+      csm0x02FeeOracle,
+      cmV2FeeOracle,
+    } = contracts;
+    const sameAddress = (actual: Address, expected: Address, message: string) =>
+      assert.equal(actual.toLowerCase(), expected.toLowerCase(), message);
+
+    sameAddress(
+      await client.read(locatorProxy, "proxy__getImplementation"),
+      NEW_LIDO_LOCATOR_IMPLEMENTATION,
+      "LidoLocator implementation",
+    );
+    sameAddress(
+      await client.read(contracts.predepositGuaranteeProxy, "proxy__getImplementation"),
+      NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION,
+      "PredepositGuarantee implementation",
+    );
+    sameAddress(
+      await client.read(contracts.topUpGatewayProxy, "proxy__getImplementation"),
+      NEW_TOP_UP_GATEWAY_IMPLEMENTATION,
+      "TopUpGateway implementation",
+    );
+    sameAddress(
+      await client.read(contracts.consolidationBusProxy, "proxy__getImplementation"),
+      NEW_CONSOLIDATION_BUS_IMPLEMENTATION,
+      "ConsolidationBus implementation",
+    );
+    sameAddress(
+      await client.read(contracts.withdrawalVaultProxy, "implementation"),
+      NEW_WITHDRAWAL_VAULT_IMPLEMENTATION,
+      "WithdrawalVault implementation",
+    );
+    sameAddress(
+      await client.read(locator, "validatorExitDelayVerifier"),
+      NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
+      "Locator ValidatorExitDelayVerifier",
+    );
+    sameAddress(
+      await client.read(locator, "consolidationGateway"),
+      NEW_CONSOLIDATION_GATEWAY,
+      "Locator ConsolidationGateway",
+    );
+    sameAddress(
+      await client.read(contracts.consolidationBus, "getConsolidationGateway"),
+      NEW_CONSOLIDATION_GATEWAY,
+      "ConsolidationBus ConsolidationGateway",
+    );
+    sameAddress(
+      await client.read(contracts.withdrawalVault, "CONSOLIDATION_GATEWAY"),
+      NEW_CONSOLIDATION_GATEWAY,
+      "WithdrawalVault ConsolidationGateway",
+    );
+
+    assert.deepEqual(
+      (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
+      (await client.read(oldConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
+    );
+
+    for (const target of [
+      NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
+      NEW_CONSOLIDATION_GATEWAY,
+      NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION,
+      NEW_TOP_UP_GATEWAY_IMPLEMENTATION,
+      NEW_CSM_VERIFIER,
+      NEW_CSM0X02_VERIFIER,
+      NEW_CM_V2_VERIFIER,
+    ] as const) {
+      assert.equal(
+        await client.read(contract(gloasAbi, target), "GLOAS_SLOT"),
+        MAINNET_GLOAS_SLOT,
+        `GLOAS_SLOT of ${target}`,
+      );
+    }
+
+    assert.isTrue(
+      await client.read(stakingRouter, "hasRole", [
+        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
+      ]),
+    );
+    assert.isFalse(
+      await client.read(stakingRouter, "hasRole", [
+        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        OLD_VALIDATOR_EXIT_DELAY_VERIFIER,
+      ]),
+    );
+    assert.equal(await client.read(stakingRouter, "getRoleMemberCount", [REPORT_VALIDATOR_EXITING_STATUS_ROLE]), 1n);
+
+    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, DEFAULT_ADMIN_ROLE, AGENT));
+    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, CIRCUIT_BREAKER));
+    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, RESEAL_MANAGER));
+    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, RESUME_ROLE, RESEAL_MANAGER));
+    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, ADD_CONSOLIDATION_REQUEST_ROLE, CONSOLIDATION_BUS));
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, DEFAULT_ADMIN_ROLE, [AGENT]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, RESUME_ROLE, [RESEAL_MANAGER]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, ADD_CONSOLIDATION_REQUEST_ROLE, [CONSOLIDATION_BUS]);
+    assert.equal(await getPauser(client, NEW_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
+    assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), ZERO_ADDRESS);
+
+    await checkModuleVerifierAfterVote(client, {
+      module: CSM,
+      oldVerifier: OLD_CSM_VERIFIER,
+      newVerifier: NEW_CSM_VERIFIER,
+      committee: CSM_COMMITTEE,
+    });
+    await checkModuleVerifierAfterVote(client, {
+      module: CSM0X02,
+      oldVerifier: OLD_CSM0X02_VERIFIER,
+      newVerifier: NEW_CSM0X02_VERIFIER,
+      committee: CSM_COMMITTEE,
+    });
+    await checkModuleVerifierAfterVote(client, {
+      module: CM_V2,
+      oldVerifier: OLD_CM_V2_VERIFIER,
+      newVerifier: NEW_CM_V2_VERIFIER,
+      committee: CM_COMMITTEE,
+    });
+
+    assert.equal(await client.read(accountingOracle, "getConsensusVersion"), ACCOUNTING_ORACLE_CONSENSUS_VERSION);
+    assert.equal(
+      await client.read(validatorsExitBusOracle, "getConsensusVersion"),
+      VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION,
+    );
+    assert.equal(await client.read(csmFeeOracle, "getConsensusVersion"), FEE_ORACLE_CONSENSUS_VERSION);
+    assert.equal(await client.read(csm0x02FeeOracle, "getConsensusVersion"), FEE_ORACLE_CONSENSUS_VERSION);
+    assert.equal(await client.read(cmV2FeeOracle, "getConsensusVersion"), FEE_ORACLE_CONSENSUS_VERSION);
+
+    assert.equal(
+      await client.read(validatorsExitBusOracle, "getMaxValidatorsPerReport"),
+      VEBO_MAX_VALIDATORS_PER_REPORT,
+    );
+    await checkRoleMembers(client, VALIDATORS_EXIT_BUS_ORACLE, EXIT_REQUEST_LIMIT_MANAGER_ROLE, []);
+    await rejects(
+      client.read(oracleDaemonConfig, "get", [MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY]),
+      (error: unknown) => isRevertedWith(error, VALUE_DOESNT_EXIST_REVERT),
+    );
+
+    assert.deepEqual(await client.read(sanityChecker, "getOracleReportLimits"), ORACLE_REPORT_LIMITS);
+    assert.equal(await client.read(sanityChecker, "secondOpinionOracle"), SECOND_OPINION_ORACLE);
+
+    await checks.accessControl.checkOzRoleNotGranted({
+      contracts: { accessControl: contract(AccessControl_ABI, ACCOUNTING_ORACLE) },
+      role: MANAGE_CONSENSUS_VERSION_ROLE,
+      account: AGENT,
+    });
+    await checks.accessControl.checkOzRoleNotGranted({
+      contracts: { accessControl: contract(AccessControl_ABI, VALIDATORS_EXIT_BUS_ORACLE) },
+      role: MANAGE_CONSENSUS_VERSION_ROLE,
+      account: AGENT,
+    });
+    await checks.accessControl.checkOzRoleNotGranted({
+      contracts: { accessControl: contract(AccessControl_ABI, CSM_FEE_ORACLE) },
+      role: MANAGE_CONSENSUS_VERSION_ROLE,
+      account: AGENT,
+    });
+    await checks.accessControl.checkOzRoleNotGranted({
+      contracts: { accessControl: contract(AccessControl_ABI, CSM0X02_FEE_ORACLE) },
+      role: MANAGE_CONSENSUS_VERSION_ROLE,
+      account: AGENT,
+    });
+    await checks.accessControl.checkOzRoleNotGranted({
+      contracts: { accessControl: contract(AccessControl_ABI, CM_V2_FEE_ORACLE) },
+      role: MANAGE_CONSENSUS_VERSION_ROLE,
+      account: AGENT,
+    });
+    await checks.accessControl.checkOzRoleNotGranted({
+      contracts: { accessControl: contract(AccessControl_ABI, VALIDATORS_EXIT_BUS_ORACLE) },
+      role: EXIT_REQUEST_LIMIT_MANAGER_ROLE,
+      account: AGENT,
+    });
+    await checks.accessControl.checkOzRoleNotGranted({
+      contracts: { accessControl: contract(AccessControl_ABI, ORACLE_REPORT_SANITY_CHECKER) },
+      role: ALL_LIMITS_MANAGER_ROLE,
+      account: AGENT,
+    });
+
+    await checkCommitteePausesOnlyNewPausable(client, {
+      name: "ConsolidationGateway",
+      oldPausable: OLD_CONSOLIDATION_GATEWAY,
+      newPausable: NEW_CONSOLIDATION_GATEWAY,
+      committee: CIRCUIT_BREAKER_COMMITTEE,
+    });
+    await checkCommitteePausesOnlyNewPausable(client, {
+      name: "CSM Verifier",
+      oldPausable: OLD_CSM_VERIFIER,
+      newPausable: NEW_CSM_VERIFIER,
+      committee: CSM_COMMITTEE,
+    });
+    await checkCommitteePausesOnlyNewPausable(client, {
+      name: "CSM 0x02 Verifier",
+      oldPausable: OLD_CSM0X02_VERIFIER,
+      newPausable: NEW_CSM0X02_VERIFIER,
+      committee: CSM_COMMITTEE,
+    });
+    await checkCommitteePausesOnlyNewPausable(client, {
+      name: "CM v2 Verifier",
+      oldPausable: OLD_CM_V2_VERIFIER,
+      newPausable: NEW_CM_V2_VERIFIER,
+      committee: CM_COMMITTEE,
+    });
+  },
+});
