@@ -11,9 +11,11 @@ import { ConsolidationGateway_ABI } from "@/abi/ConsolidationGateway.abi";
 import { ConsolidationGatewayGloas_ABI } from "@/abi/ConsolidationGatewayGloas.abi";
 import { CSFeeOracle_ABI } from "@/abi/CSFeeOracle.abi";
 import { CSVerifier_ABI } from "@/abi/CSVerifier.abi";
+import { EasyTrack_ABI } from "@/abi/EasyTrack.abi";
 import { EmergencyProtectedTimelock_ABI } from "@/abi/EmergencyProtectedTimelock.abi";
 import { IPausable_ABI } from "@/abi/IPausable.abi";
 import { LidoLocator_ABI } from "@/abi/LidoLocator.abi";
+import { MEVBoostRelayAllowedList_ABI } from "@/abi/MEVBoostRelayAllowedList.abi";
 import { OracleDaemonConfig_ABI } from "@/abi/OracleDaemonConfig.abi";
 import { OracleReportSanityChecker_ABI } from "@/abi/OracleReportSanityChecker.abi";
 import { OssifiableProxy_ABI } from "@/abi/OssifiableProxy.abi";
@@ -77,6 +79,13 @@ const CM_V2 = "0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1";
 const CM_V2_FEE_ORACLE = "0x8EeFCdbD984c30E472BcbF545783D051CB5114e5";
 const OLD_CM_V2_VERIFIER = "0x8c9C8c8C91D6de09D256264B33E7C54794feb033";
 const CM_COMMITTEE = "0x2570e0b22AD904501dfB0d49575991ACB801dD91";
+
+const EASY_TRACK = "0xF0211b7660680B49De1A7E9f25C65660F0a13Fea";
+const ADD_MEV_BOOST_RELAYS_FACTORY = "0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60";
+const REMOVE_MEV_BOOST_RELAYS_FACTORY = "0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306";
+const EDIT_MEV_BOOST_RELAY_FACTORY = "0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535";
+const RELAY_ALLOWED_LIST = "0xF95f069F9AD107938F6ba802a3da87892298610E";
+const EASY_TRACK_EVM_SCRIPT_EXECUTOR = "0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977";
 
 const DEFAULT_ADMIN_ROLE = "0x0000000000000000000000000000000000000000000000000000000000000000";
 const PAUSE_ROLE = keccak256(toHex("PAUSE_ROLE"));
@@ -161,6 +170,8 @@ const gloasAbi = parseAbi([
 const ITEM_TITLE = "Submit the Gloas upgrade to Dual Governance";
 
 const contracts = {
+  easyTrack: contract(EasyTrack_ABI, EASY_TRACK, "EasyTrack"),
+  relayAllowedList: contract(MEVBoostRelayAllowedList_ABI, RELAY_ALLOWED_LIST, "MEVBoostRelayAllowedList"),
   timelock: contract(EmergencyProtectedTimelock_ABI, EMERGENCY_PROTECTED_TIMELOCK, "EmergencyProtectedTimelock"),
   timeConstraints: contract(TimeConstraints_ABI, TIME_CONSTRAINTS, "TimeConstraints"),
   locator: contract(LidoLocator_ABI, LIDO_LOCATOR, "LidoLocator"),
@@ -334,12 +345,32 @@ export default Omnibus.create({
   network: "mainnet",
   upgrade: true,
 
-  testVote: async ({ client, deployment, passOmnibus }) => {
+  testVote: async ({ client, deployment, passOmnibus, checks }) => {
     const proposalsCountBefore = await client.read(contracts.timelock, "getProposalsCount");
+
+    await checks.easyTrack.checkFactoryExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
+    await checks.easyTrack.checkFactoryExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
+    await checks.easyTrack.checkFactoryExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
 
     const { voteEvents, voteId, submittedProposalIds } = await passOmnibus();
 
     voteEvents.item(ITEM_TITLE);
+    voteEvents.item(
+      `Remove AddMEVBoostRelays EVM script factory ${ADD_MEV_BOOST_RELAYS_FACTORY} from Easy Track`,
+      ev.easyTrack.factoryRemoved(contracts.easyTrack, { factory: ADD_MEV_BOOST_RELAYS_FACTORY }),
+    );
+    voteEvents.item(
+      `Remove RemoveMEVBoostRelays EVM script factory ${REMOVE_MEV_BOOST_RELAYS_FACTORY} from Easy Track`,
+      ev.easyTrack.factoryRemoved(contracts.easyTrack, { factory: REMOVE_MEV_BOOST_RELAYS_FACTORY }),
+    );
+    voteEvents.item(
+      `Remove EditMEVBoostRelay EVM script factory ${EDIT_MEV_BOOST_RELAY_FACTORY} from Easy Track`,
+      ev.easyTrack.factoryRemoved(contracts.easyTrack, { factory: EDIT_MEV_BOOST_RELAY_FACTORY }),
+    );
+
+    await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
 
     assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
 
@@ -358,6 +389,7 @@ export default Omnibus.create({
       circuitBreaker,
       oldConsolidationGateway,
       newConsolidationGateway,
+      relayAllowedList,
       sanityChecker,
       oracleDaemonConfig,
       validatorsExitBusOracle,
@@ -459,6 +491,9 @@ export default Omnibus.create({
       (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
       oldConsolidationLimitsBefore,
     );
+
+    assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
+    assert.equal(await client.read(relayAllowedList, "get_manager"), EASY_TRACK_EVM_SCRIPT_EXECUTOR);
 
     await client.withSnapshot(async () => {
       await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_BEFORE_WINDOW);
@@ -718,8 +753,10 @@ export default Omnibus.create({
       }),
       // 1.48
       ev.accessControl.roleRevoked(cmV2FeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, from: AGENT, sender: AGENT }),
+      // 1.49
+      ev.mevBoostRelayAllowedList.managerChanged(relayAllowedList, { newManager: ZERO_ADDRESS }),
     ]);
-    // 1.49
+    // 1.50
     proposal.call(
       1,
       ev.timeConstraints.timeWithinDayTimeChecked(contracts.timeConstraints, {
@@ -733,6 +770,9 @@ export default Omnibus.create({
       (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
       oldConsolidationLimitsBefore,
     );
+
+    assert.equal(await client.read(relayAllowedList, "get_manager"), ZERO_ADDRESS);
+    assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
   },
 
   testFinalState: async ({ client, checks }) => {
@@ -742,6 +782,7 @@ export default Omnibus.create({
       stakingRouter,
       oldConsolidationGateway,
       newConsolidationGateway,
+      relayAllowedList,
       sanityChecker,
       oracleDaemonConfig,
       validatorsExitBusOracle,
@@ -947,5 +988,12 @@ export default Omnibus.create({
       newPausable: NEW_CM_V2_VERIFIER,
       committee: CM_COMMITTEE,
     });
+
+    await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
+
+    assert.equal(await client.read(relayAllowedList, "get_manager"), ZERO_ADDRESS);
+    assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
   },
 });

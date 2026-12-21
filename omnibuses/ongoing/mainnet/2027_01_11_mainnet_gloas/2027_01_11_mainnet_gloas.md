@@ -2,7 +2,7 @@
 
 ## Omnibus Description
 
-Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Items, order and titles follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8: the StakingRouter max top-up per block is not changed on mainnet. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered.
+Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Items, order and titles follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8: the StakingRouter max top-up per block is not changed on mainnet. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Item 1.49 and items 2-4 are not part of LIP-43: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
 
 <!-- OMNIBUS_DESCRIPTION -->
 
@@ -56,11 +56,16 @@ Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). 
    1.46. Grant MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle to Aragon Agent
    1.47. Set the Curated Module v2 FeeOracle consensus version to 5
    1.48. Revoke MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle from Aragon Agent
-   1.49. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
+   1.49. Dismiss the manager of the MEV-Boost Relay Allowed List
+   1.50. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
+
+2. Remove AddMEVBoostRelays EVM script factory 0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60 from Easy Track
+3. Remove RemoveMEVBoostRelays EVM script factory 0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306 from Easy Track
+4. Remove EditMEVBoostRelay EVM script factory 0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535 from Easy Track
 
 <!-- OMNIBUS_DESCRIPTION -->
 
-Items 1.1-1.48 are the 48 calls of one Aragon Agent forward, in this order. Item 1.49 is a separate call of the same proposal, made directly by the Dual Governance executor.
+Items 1.1-1.49 are the 49 calls of one Aragon Agent forward, in this order. Item 1.50 is a separate call of the same proposal, made directly by the Dual Governance executor. Items 2-4 are direct calls of Aragon Voting, outside the Dual Governance proposal: they take effect when the vote is enacted.
 
 ## Dual Governance Proposal Descriptions
 
@@ -69,7 +74,7 @@ Items 1.1-1.48 are the 48 calls of one Aragon Agent forward, in this order. Item
 ### Item 1
 
 ```text
-Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits
+Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; dismiss the manager of the MEV-Boost Relay Allowed List
 ```
 
 <!-- DG_PROPOSAL_DESCRIPTIONS -->
@@ -91,6 +96,16 @@ Every address is a named constant in `Omnibus_2027_01_11_mainnet_gloas.sol` and 
 | `WITHDRAWAL_VAULT`           | `0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f` | `scripts` `configs/config_mainnet.py` `WITHDRAWAL_VAULT`           |
 | `ACCOUNTING_ORACLE`          | `0x852deD011285fe67063a08005c71a85690503Cee` | `scripts` `configs/config_mainnet.py` `ACCOUNTING_ORACLE`          |
 | `VALIDATORS_EXIT_BUS_ORACLE` | `0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e` | `scripts` `configs/config_mainnet.py` `VALIDATORS_EXIT_BUS_ORACLE` |
+
+### Easy Track and MEV-Boost Relay Allowed List
+
+| Constant                          | Address                                      | Source                                                                            |
+| --------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------- |
+| `EASY_TRACK`                      | `0xF0211b7660680B49De1A7E9f25C65660F0a13Fea` | `scripts` `configs/config_mainnet.py` `EASYTRACK`                                 |
+| `ADD_MEV_BOOST_RELAYS_FACTORY`    | `0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60` | `scripts` `configs/config_mainnet.py` `EASYTRACK_MEV_BOOST_ADD_RELAYS_FACTORY`    |
+| `REMOVE_MEV_BOOST_RELAYS_FACTORY` | `0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306` | `scripts` `configs/config_mainnet.py` `EASYTRACK_MEV_BOOST_REMOVE_RELAYS_FACTORY` |
+| `EDIT_MEV_BOOST_RELAY_FACTORY`    | `0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535` | `scripts` `configs/config_mainnet.py` `EASYTRACK_MEV_BOOST_EDIT_RELAYS_FACTORY`   |
+| `RELAY_ALLOWED_LIST`              | `0xF95f069F9AD107938F6ba802a3da87892298610E` | `scripts` `configs/config_mainnet.py` `RELAY_ALLOWED_LIST`                        |
 
 ### Core contracts
 
@@ -145,12 +160,13 @@ Every address is a named constant in `Omnibus_2027_01_11_mainnet_gloas.sol` and 
 
 The addresses the fork test reads or impersonates; the vote does not call them.
 
-| Constant                       | Address                                      | Source                                                                  |
-| ------------------------------ | -------------------------------------------- | ----------------------------------------------------------------------- |
-| `EMERGENCY_PROTECTED_TIMELOCK` | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | `scripts` `configs/config_mainnet.py` `TIMELOCK`                        |
-| `ADMIN_EXECUTOR`               | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | `scripts` `configs/config_mainnet.py` `DUAL_GOVERNANCE_EXECUTORS` `[0]` |
-| `RESEAL_MANAGER`               | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | `scripts` `configs/config_mainnet.py` `RESEAL_MANAGER`                  |
-| `ORACLE_DAEMON_CONFIG`         | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | `scripts` `configs/config_mainnet.py` `ORACLE_DAEMON_CONFIG`            |
+| Constant                         | Address                                      | Source                                                                  |
+| -------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
+| `EMERGENCY_PROTECTED_TIMELOCK`   | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | `scripts` `configs/config_mainnet.py` `TIMELOCK`                        |
+| `ADMIN_EXECUTOR`                 | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | `scripts` `configs/config_mainnet.py` `DUAL_GOVERNANCE_EXECUTORS` `[0]` |
+| `RESEAL_MANAGER`                 | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | `scripts` `configs/config_mainnet.py` `RESEAL_MANAGER`                  |
+| `ORACLE_DAEMON_CONFIG`           | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | `scripts` `configs/config_mainnet.py` `ORACLE_DAEMON_CONFIG`            |
+| `EASY_TRACK_EVM_SCRIPT_EXECUTOR` | `0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977` | `scripts` `configs/config_mainnet.py` `EASYTRACK_EVMSCRIPT_EXECUTOR`    |
 
 ## Values
 
@@ -187,7 +203,7 @@ The addresses the fork test reads or impersonates; the vote does not call them.
 | `exitedValidatorEthAmountLimit`         | `32`                |
 | `externalPendingBalanceCapEth`          | `300`               |
 
-Execute the DG proposal only after the current AccountingOracle report is fully processed, including all extra-data chunks, and before the next reference slot. The daily window of item 1.49 only checks time; report completion must be checked before enactment.
+Execute the DG proposal only after the current AccountingOracle report is fully processed, including all extra-data chunks, and before the next reference slot. The daily window of item 1.50 only checks time; report completion must be checked before enactment.
 
 ## Interfaces and ABIs
 

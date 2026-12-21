@@ -5,6 +5,7 @@ import {OmnibusBase} from "contracts/OmnibusBase.sol";
 import {ICircuitBreaker} from "contracts/interfaces/ICircuitBreaker.sol";
 import {ICSFeeOracle} from "contracts/interfaces/ICSFeeOracle.sol";
 import {IAccountingOracle} from "contracts/interfaces/IAccountingOracle.sol";
+import {IMEVBoostRelayAllowedList} from "contracts/interfaces/IMEVBoostRelayAllowedList.sol";
 import {IOracleReportSanityChecker} from "contracts/interfaces/IOracleReportSanityChecker.sol";
 import {IOssifiableProxy} from "contracts/interfaces/IOssifiableProxy.sol";
 import {ITimeConstraints} from "contracts/interfaces/ITimeConstraints.sol";
@@ -12,6 +13,7 @@ import {IValidatorsExitBusOracle} from "contracts/interfaces/IValidatorsExitBusO
 import {IWithdrawalsManagerProxy} from "contracts/interfaces/IWithdrawalsManagerProxy.sol";
 import {AgentCalls} from "contracts/libraries/Agent.sol";
 import {DualGovernanceCalls} from "contracts/libraries/DualGovernance.sol";
+import {EasyTrackCalls} from "contracts/libraries/EasyTrack.sol";
 import {PermissionsCalls} from "contracts/libraries/Permissions.sol";
 import {
     VoteCall,
@@ -26,6 +28,7 @@ import {
 contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
     using VoteCallsBuilderUtils for VoteCallsBuilder;
     using DualGovernanceCalls for VoteCallsBuilder;
+    using EasyTrackCalls for VoteCallsBuilder;
     using ProposalCallsBuilderUtils for ProposalCallsBuilder;
     using AgentCalls for ProposalCallsBuilder;
     using ForwardedCallsBuilderUtils for ForwardedCallsBuilder;
@@ -77,6 +80,12 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
     address public constant OLD_CM_V2_VERIFIER = 0x8c9C8c8C91D6de09D256264B33E7C54794feb033;
     address public constant CM_COMMITTEE = 0x2570e0b22AD904501dfB0d49575991ACB801dD91;
 
+    address public constant EASY_TRACK = 0xF0211b7660680B49De1A7E9f25C65660F0a13Fea;
+    address public constant ADD_MEV_BOOST_RELAYS_FACTORY = 0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60;
+    address public constant REMOVE_MEV_BOOST_RELAYS_FACTORY = 0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306;
+    address public constant EDIT_MEV_BOOST_RELAY_FACTORY = 0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535;
+    address public constant RELAY_ALLOWED_LIST = 0xF95f069F9AD107938F6ba802a3da87892298610E;
+
     bytes32 public constant REPORT_VALIDATOR_EXITING_STATUS_ROLE = keccak256("REPORT_VALIDATOR_EXITING_STATUS_ROLE");
     bytes32 public constant VERIFIER_ROLE = keccak256("VERIFIER_ROLE");
     bytes32 public constant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE =
@@ -103,16 +112,17 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
 
     address public constant SECOND_OPINION_ORACLE = address(0);
 
-    uint256 public constant VOTE_ITEMS_COUNT = 1;
+    uint256 public constant VOTE_ITEMS_COUNT = 4;
 
     string public constant ITEM_TITLE = "Submit the Gloas upgrade to Dual Governance";
     string internal constant DG_PROPOSAL_METADATA =
-        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits";
+        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; dismiss the manager of the MEV-Boost Relay Allowed List";
 
     constructor() OmnibusBase(VOTING) {}
 
     function getOmnibusCalls() public pure override returns (VoteCall[] memory) {
-        return VoteCallsBuilderUtils.create(VOTE_ITEMS_COUNT)
+        // Two statements: one chain of all vote items nests the compiler output deeper than the dev node can parse
+        VoteCallsBuilder memory calls = VoteCallsBuilderUtils.create(VOTE_ITEMS_COUNT)
             .submitProposal(
                 ITEM_TITLE,
                 DG_PROPOSAL_METADATA,
@@ -121,7 +131,7 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
                     .forward(
                         "Forward the Gloas upgrade calls through Aragon Agent",
                         AGENT,
-                        ForwardedCallsBuilderUtils.create(48)
+                        ForwardedCallsBuilderUtils.create(49)
                             .directCall(
                                 "Upgrade LidoLocator implementation",
                                 LIDO_LOCATOR,
@@ -432,6 +442,11 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
                                 MANAGE_CONSENSUS_VERSION_ROLE,
                                 AGENT
                             )
+                            .directCall(
+                                "Dismiss the manager of the MEV-Boost Relay Allowed List",
+                                RELAY_ALLOWED_LIST,
+                                abi.encodeCall(IMEVBoostRelayAllowedList.dismiss_manager, ())
+                            )
                     )
                     .directCall(
                         "Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution",
@@ -440,6 +455,22 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
                             ITimeConstraints.checkTimeWithinDayTimeAndEmit, (TIME_WINDOW_FROM, TIME_WINDOW_TO)
                         )
                     )
+            );
+
+        return calls.removeFactory(
+                "Remove AddMEVBoostRelays EVM script factory 0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60 from Easy Track",
+                EASY_TRACK,
+                ADD_MEV_BOOST_RELAYS_FACTORY
+            )
+            .removeFactory(
+                "Remove RemoveMEVBoostRelays EVM script factory 0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306 from Easy Track",
+                EASY_TRACK,
+                REMOVE_MEV_BOOST_RELAYS_FACTORY
+            )
+            .removeFactory(
+                "Remove EditMEVBoostRelay EVM script factory 0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535 from Easy Track",
+                EASY_TRACK,
+                EDIT_MEV_BOOST_RELAY_FACTORY
             )
             .getCalls();
     }
