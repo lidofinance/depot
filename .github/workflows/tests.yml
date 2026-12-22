@@ -132,7 +132,7 @@ jobs:
     timeout-minutes: 60
     env:
       ETH_MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
-      EXAMPLE_FORK_BLOCK: "26551969"
+      EXAMPLE_FORK_BLOCK: "26686675"
 
     steps:
       - name: Checkout depot repository
