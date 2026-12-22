@@ -1,5 +1,5 @@
 import { assert } from "chai";
-import { type Address, toHex } from "viem";
+import { type Address, type Hex, toHex } from "viem";
 import { assertSnapshot, getSnapshotContext } from "@/test/protocol/helpers/snapshot";
 import { readStorageArray, readStorageWord } from "@/test/protocol/helpers/storage";
 
@@ -142,7 +142,21 @@ describe("First slots snapshot", function () {
       afterExecution: async () => {
         await align();
         const after = await capture("upgraded");
-        assertSnapshot("first-slots/init", before, after);
+        const oldFrame = { ...before };
+        // Vote 2027_01_11_mainnet_gloas removes three Easy Track factories and dismisses the relay list manager
+        if (network === "mainnet") {
+          const factoryCount = `0xf0211b7660680b49de1a7e9f25c65660f0a13fea/${toHex(5n, { size: 32 })}`;
+          if (BigInt(after[factoryCount] as Hex) === BigInt(oldFrame[factoryCount] as Hex) - 3n) {
+            delete oldFrame[factoryCount];
+            delete after[factoryCount];
+          }
+          const relayManager = `0xf95f069f9ad107938f6ba802a3da87892298610e/${toHex(1n, { size: 32 })}`;
+          if (BigInt(oldFrame[relayManager] as Hex) !== 0n && BigInt(after[relayManager] as Hex) === 0n) {
+            delete oldFrame[relayManager];
+            delete after[relayManager];
+          }
+        }
+        assertSnapshot("first-slots/init", oldFrame, after);
       },
     });
   });

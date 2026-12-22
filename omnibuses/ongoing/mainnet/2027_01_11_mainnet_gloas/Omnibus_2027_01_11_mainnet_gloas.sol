@@ -100,9 +100,9 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
 
     uint256 public constant VEBO_MAX_VALIDATORS_PER_REPORT = 500;
 
-    // Execute only after the current AccountingOracle report is fully processed,
-    // including all extra-data chunks, and before the next reference slot.
-    // This daily window only checks time; report completion must be checked before enactment.
+    // Execute only when no oracle has a report in progress: for AccountingOracle, ValidatorsExitBusOracle
+    // and the three FeeOracles, the report of the latest reference slot is processed, including all
+    // AccountingOracle extra-data chunks. The daily window only checks time.
     uint32 public constant TIME_WINDOW_FROM = 14 * 3600;
     uint32 public constant TIME_WINDOW_TO = 23 * 3600;
 
@@ -114,7 +114,8 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
 
     uint256 public constant VOTE_ITEMS_COUNT = 4;
 
-    string public constant ITEM_TITLE = "Submit the Gloas upgrade to Dual Governance";
+    string public constant ITEM_TITLE =
+        "Submit the Gloas upgrade and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
     string internal constant DG_PROPOSAL_METADATA =
         "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; dismiss the manager of the MEV-Boost Relay Allowed List";
 

@@ -165,9 +165,18 @@ const gloasAbi = parseAbi([
   "function CAPELLA_SLOT() view returns (uint64)",
   "function SLOTS_PER_HISTORICAL_ROOT() view returns (uint64)",
   "function WITHDRAWAL_CREDENTIALS() view returns (bytes32)",
+  "function FIRST_SUPPORTED_SLOT() view returns (uint64)",
+  "function SLOTS_PER_EPOCH() view returns (uint64)",
+  "function WITHDRAWAL_ADDRESS() view returns (address)",
+  "function MIN_WITHDRAWAL_RATIO() view returns (uint256)",
+  "function LOCATOR() view returns (address)",
+  "function GENESIS_TIME() view returns (uint64)",
+  "function SECONDS_PER_SLOT() view returns (uint32)",
+  "function SHARD_COMMITTEE_PERIOD_IN_SECONDS() view returns (uint32)",
 ]);
 
-const ITEM_TITLE = "Submit the Gloas upgrade to Dual Governance";
+const ITEM_TITLE =
+  "Submit the Gloas upgrade and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
 
 const contracts = {
   easyTrack: contract(EasyTrack_ABI, EASY_TRACK, "EasyTrack"),
@@ -252,6 +261,20 @@ async function checkModuleVerifierBeforeVote(
     await client.read(contracts.stakingRouter, "getStakingModuleWithdrawalCredentials", [BigInt(stakingModule!.id)]),
   );
   await checkNewVerifierBeforeVote(client, newVerifier);
+  assert.isFalse(await isPaused(client, oldVerifier), `Old verifier ${oldVerifier} is paused`);
+  for (const getter of [
+    "FIRST_SUPPORTED_SLOT",
+    "CAPELLA_SLOT",
+    "SLOTS_PER_EPOCH",
+    "SLOTS_PER_HISTORICAL_ROOT",
+    "WITHDRAWAL_ADDRESS",
+  ] as const) {
+    assert.equal(
+      await client.read(contract(gloasAbi, newVerifier), getter),
+      await client.read(contract(gloasAbi, oldVerifier), getter),
+      `${getter} of ${newVerifier}`,
+    );
+  }
   assert.isTrue(await hasRole(client, module, VERIFIER_ROLE, oldVerifier));
   assert.isTrue(await hasRole(client, module, REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE, oldVerifier));
   assert.isFalse(await hasRole(client, module, VERIFIER_ROLE, newVerifier));
@@ -404,6 +427,22 @@ export default Omnibus.create({
       (await client.read(locatorProxy, "proxy__getImplementation")).toLowerCase(),
       NEW_LIDO_LOCATOR_IMPLEMENTATION.toLowerCase(),
     );
+    assert.notEqual(
+      (await client.read(contracts.predepositGuaranteeProxy, "proxy__getImplementation")).toLowerCase(),
+      NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION.toLowerCase(),
+    );
+    assert.notEqual(
+      (await client.read(contracts.topUpGatewayProxy, "proxy__getImplementation")).toLowerCase(),
+      NEW_TOP_UP_GATEWAY_IMPLEMENTATION.toLowerCase(),
+    );
+    assert.notEqual(
+      (await client.read(contracts.consolidationBusProxy, "proxy__getImplementation")).toLowerCase(),
+      NEW_CONSOLIDATION_BUS_IMPLEMENTATION.toLowerCase(),
+    );
+    assert.notEqual(
+      (await client.read(contracts.withdrawalVaultProxy, "implementation")).toLowerCase(),
+      NEW_WITHDRAWAL_VAULT_IMPLEMENTATION.toLowerCase(),
+    );
     assert.equal(await client.read(locator, "validatorExitDelayVerifier"), OLD_VALIDATOR_EXIT_DELAY_VERIFIER);
     assert.equal(await client.read(locator, "consolidationGateway"), OLD_CONSOLIDATION_GATEWAY);
 
@@ -424,6 +463,7 @@ export default Omnibus.create({
     await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
     await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, RESUME_ROLE, [RESEAL_MANAGER]);
     await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, ADD_CONSOLIDATION_REQUEST_ROLE, [CONSOLIDATION_BUS]);
+    assert.isFalse(await isPaused(client, OLD_CONSOLIDATION_GATEWAY), "Old ConsolidationGateway is paused");
     assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
     assert.equal(await getPauser(client, NEW_CONSOLIDATION_GATEWAY), ZERO_ADDRESS);
 
@@ -443,6 +483,39 @@ export default Omnibus.create({
       await client.read(newValidatorExitDelayVerifier, "SLOTS_PER_HISTORICAL_ROOT"),
       SLOTS_PER_HISTORICAL_ROOT,
     );
+    const oldValidatorExitDelayVerifier = contract(gloasAbi, OLD_VALIDATOR_EXIT_DELAY_VERIFIER);
+    for (const getter of [
+      "LOCATOR",
+      "GENESIS_TIME",
+      "SECONDS_PER_SLOT",
+      "SLOTS_PER_EPOCH",
+      "SHARD_COMMITTEE_PERIOD_IN_SECONDS",
+      "FIRST_SUPPORTED_SLOT",
+    ] as const) {
+      assert.equal(
+        await client.read(newValidatorExitDelayVerifier, getter),
+        await client.read(oldValidatorExitDelayVerifier, getter),
+        `${getter} of ${NEW_VALIDATOR_EXIT_DELAY_VERIFIER}`,
+      );
+    }
+    const newTopUpGateway = contract(gloasAbi, NEW_TOP_UP_GATEWAY_IMPLEMENTATION);
+    for (const getter of ["GENESIS_TIME", "SECONDS_PER_SLOT"] as const) {
+      assert.equal(
+        await client.read(newTopUpGateway, getter),
+        await client.read(oldValidatorExitDelayVerifier, getter),
+        `${getter} of ${NEW_TOP_UP_GATEWAY_IMPLEMENTATION}`,
+      );
+    }
+    for (const [oldVerifier, newVerifier] of [
+      [OLD_CSM_VERIFIER, NEW_CSM_VERIFIER],
+      [OLD_CSM0X02_VERIFIER, NEW_CSM0X02_VERIFIER],
+    ] as const) {
+      assert.equal(
+        await client.read(contract(gloasAbi, newVerifier), "MIN_WITHDRAWAL_RATIO"),
+        await client.read(contract(gloasAbi, oldVerifier), "MIN_WITHDRAWAL_RATIO"),
+        `MIN_WITHDRAWAL_RATIO of ${newVerifier}`,
+      );
+    }
 
     await checkModuleVerifierBeforeVote(client, {
       module: CSM,
@@ -482,6 +555,19 @@ export default Omnibus.create({
       (error: unknown) => isRevertedWith(error, VALUE_DOESNT_EXIST_REVERT),
     );
 
+    const limitsBefore = await client.read(sanityChecker, "getOracleReportLimits");
+    assert.notEqual(limitsBefore.exitedEthAmountPerDayLimit, EXITED_ETH_AMOUNT_PER_DAY_LIMIT);
+    assert.notEqual(limitsBefore.consolidationEthAmountPerDayLimit, CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT);
+    assert.notEqual(limitsBefore.maxBalanceExitRequestedPerReportInEth, MAX_BALANCE_EXIT_REQUESTED_PER_REPORT_IN_ETH);
+    assert.deepEqual(
+      {
+        ...limitsBefore,
+        exitedEthAmountPerDayLimit: EXITED_ETH_AMOUNT_PER_DAY_LIMIT,
+        consolidationEthAmountPerDayLimit: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT,
+        maxBalanceExitRequestedPerReportInEth: MAX_BALANCE_EXIT_REQUESTED_PER_REPORT_IN_ETH,
+      },
+      ORACLE_REPORT_LIMITS,
+    );
     assert.equal(await client.read(sanityChecker, "secondOpinionOracle"), SECOND_OPINION_ORACLE);
 
     const oldConsolidationLimitsBefore = (

@@ -2,11 +2,11 @@
 
 ## Omnibus Description
 
-Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Items, order and titles follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8: the StakingRouter max top-up per block is not changed on mainnet. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Item 1.49 and items 2-4 are not part of LIP-43: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
+Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Items, order and titles follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8, since the StakingRouter max top-up per block is not changed on mainnet, and the execution window of item 1.50, which is 14:00-23:00 instead of 06:00-23:00 UTC. The title of item 1 also names the dismissal of the MEV-Boost Relay Allowed List manager. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Item 1.49 and items 2-4 are not part of LIP-43: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
 
 <!-- OMNIBUS_DESCRIPTION -->
 
-1. Submit the Gloas upgrade to Dual Governance
+1. Submit the Gloas upgrade and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance
 
    1.1. Upgrade LidoLocator implementation
    1.2. Upgrade PredepositGuarantee implementation
@@ -81,92 +81,92 @@ Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware ver
 
 ## Addresses
 
-Every address is a named constant in `Omnibus_2027_01_11_mainnet_gloas.sol` and again in `2027_01_11_mainnet_gloas.ts`. A source of the form `scripts` `configs/config_mainnet.py` `<NAME>` is the constant `<NAME>` of that file in [lidofinance/scripts](https://github.com/lidofinance/scripts) at commit `538a6d4d3ea27704e583782d6765d8a827232d27`. The ten `NEW_*` contracts are not deployed on mainnet yet: their addresses are `TODO` here and the zero address in the vote files.
+Each address is a named constant in the vote files that use it: `VOTING` and `DUAL_GOVERNANCE` only in `Omnibus_2027_01_11_mainnet_gloas.sol`, those under "Used by the fork test only" only in `2027_01_11_mainnet_gloas.ts`, and all the others in both. The source of each address is the mainnet page of [docs.lido.fi deployed contracts](https://docs.lido.fi/deployed-contracts/). The ten `NEW_*` contracts are not deployed on mainnet yet: their addresses are `TODO` here and the zero address in the vote files.
 
 ### Governance and infrastructure
 
-| Constant                     | Address                                      | Source                                                             |
-| ---------------------------- | -------------------------------------------- | ------------------------------------------------------------------ |
-| `VOTING`                     | `0x2e59A20f205bB85a89C53f1936454680651E618e` | `scripts` `configs/config_mainnet.py` `VOTING`                     |
-| `DUAL_GOVERNANCE`            | `0xC1db28B3301331277e307FDCfF8DE28242A4486E` | `scripts` `configs/config_mainnet.py` `DUAL_GOVERNANCE`            |
-| `AGENT`                      | `0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c` | `scripts` `configs/config_mainnet.py` `AGENT`                      |
-| `TIME_CONSTRAINTS`           | `0x2a30F5aC03187674553024296bed35Aa49749DDa` | `scripts` `configs/config_mainnet.py` `TIME_CONSTRAINTS`           |
-| `LIDO_LOCATOR`               | `0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb` | `scripts` `configs/config_mainnet.py` `LIDO_LOCATOR`               |
-| `STAKING_ROUTER`             | `0xFdDf38947aFB03C621C71b06C9C70bce73f12999` | `scripts` `configs/config_mainnet.py` `STAKING_ROUTER`             |
-| `WITHDRAWAL_VAULT`           | `0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f` | `scripts` `configs/config_mainnet.py` `WITHDRAWAL_VAULT`           |
-| `ACCOUNTING_ORACLE`          | `0x852deD011285fe67063a08005c71a85690503Cee` | `scripts` `configs/config_mainnet.py` `ACCOUNTING_ORACLE`          |
-| `VALIDATORS_EXIT_BUS_ORACLE` | `0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e` | `scripts` `configs/config_mainnet.py` `VALIDATORS_EXIT_BUS_ORACLE` |
+| Constant                     | Address                                      | Source                          |
+| ---------------------------- | -------------------------------------------- | ------------------------------- |
+| `VOTING`                     | `0x2e59A20f205bB85a89C53f1936454680651E618e` | docs.lido.fi/deployed-contracts |
+| `DUAL_GOVERNANCE`            | `0xC1db28B3301331277e307FDCfF8DE28242A4486E` | docs.lido.fi/deployed-contracts |
+| `AGENT`                      | `0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c` | docs.lido.fi/deployed-contracts |
+| `TIME_CONSTRAINTS`           | `0x2a30F5aC03187674553024296bed35Aa49749DDa` | docs.lido.fi/deployed-contracts |
+| `LIDO_LOCATOR`               | `0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb` | docs.lido.fi/deployed-contracts |
+| `STAKING_ROUTER`             | `0xFdDf38947aFB03C621C71b06C9C70bce73f12999` | docs.lido.fi/deployed-contracts |
+| `WITHDRAWAL_VAULT`           | `0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f` | docs.lido.fi/deployed-contracts |
+| `ACCOUNTING_ORACLE`          | `0x852deD011285fe67063a08005c71a85690503Cee` | docs.lido.fi/deployed-contracts |
+| `VALIDATORS_EXIT_BUS_ORACLE` | `0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e` | docs.lido.fi/deployed-contracts |
 
 ### Easy Track and MEV-Boost Relay Allowed List
 
-| Constant                          | Address                                      | Source                                                                            |
-| --------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------- |
-| `EASY_TRACK`                      | `0xF0211b7660680B49De1A7E9f25C65660F0a13Fea` | `scripts` `configs/config_mainnet.py` `EASYTRACK`                                 |
-| `ADD_MEV_BOOST_RELAYS_FACTORY`    | `0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60` | `scripts` `configs/config_mainnet.py` `EASYTRACK_MEV_BOOST_ADD_RELAYS_FACTORY`    |
-| `REMOVE_MEV_BOOST_RELAYS_FACTORY` | `0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306` | `scripts` `configs/config_mainnet.py` `EASYTRACK_MEV_BOOST_REMOVE_RELAYS_FACTORY` |
-| `EDIT_MEV_BOOST_RELAY_FACTORY`    | `0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535` | `scripts` `configs/config_mainnet.py` `EASYTRACK_MEV_BOOST_EDIT_RELAYS_FACTORY`   |
-| `RELAY_ALLOWED_LIST`              | `0xF95f069F9AD107938F6ba802a3da87892298610E` | `scripts` `configs/config_mainnet.py` `RELAY_ALLOWED_LIST`                        |
+| Constant                          | Address                                      | Source                          |
+| --------------------------------- | -------------------------------------------- | ------------------------------- |
+| `EASY_TRACK`                      | `0xF0211b7660680B49De1A7E9f25C65660F0a13Fea` | docs.lido.fi/deployed-contracts |
+| `ADD_MEV_BOOST_RELAYS_FACTORY`    | `0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60` | docs.lido.fi/deployed-contracts |
+| `REMOVE_MEV_BOOST_RELAYS_FACTORY` | `0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306` | docs.lido.fi/deployed-contracts |
+| `EDIT_MEV_BOOST_RELAY_FACTORY`    | `0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535` | docs.lido.fi/deployed-contracts |
+| `RELAY_ALLOWED_LIST`              | `0xF95f069F9AD107938F6ba802a3da87892298610E` | docs.lido.fi/deployed-contracts |
 
 ### Core contracts
 
-| Constant                                  | Address                                      | Source                                                                                                      |
-| ----------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `CIRCUIT_BREAKER`                         | `0x6019CB557978296BA3C08a7B73225C0975DFB2F7` | `scripts` `configs/config_mainnet.py` `CIRCUIT_BREAKER`                                                     |
-| `CIRCUIT_BREAKER_COMMITTEE`               | `0x8772E3a2D86B9347A2688f9bc1808A6d8917760C` | pauser of the old ConsolidationGateway, `scripts` `configs/config_mainnet.py` `CIRCUIT_BREAKER_COMMITTEE`   |
-| `PREDEPOSIT_GUARANTEE`                    | `0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3` | `scripts` `configs/config_mainnet.py` `PREDEPOSIT_GUARANTEE`                                                |
-| `TOP_UP_GATEWAY`                          | `0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374` | `scripts` `configs/config_mainnet.py` `TOP_UP_GATEWAY`                                                      |
-| `CONSOLIDATION_BUS`                       | `0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8` | `scripts` `configs/config_mainnet.py` `CONSOLIDATION_BUS`                                                   |
-| `OLD_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f` | the LidoLocator entry replaced by the vote, `scripts` `configs/config_mainnet.py` `VALIDATOR_EXIT_VERIFIER` |
-| `OLD_CONSOLIDATION_GATEWAY`               | `0x17be979344f2c2cC806229a532D92f8742C10462` | `scripts` `configs/config_mainnet.py` `CONSOLIDATION_GATEWAY`                                               |
-| `ORACLE_REPORT_SANITY_CHECKER`            | `0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9` | `scripts` `configs/config_mainnet.py` `ORACLE_REPORT_SANITY_CHECKER`                                        |
-| `NEW_LIDO_LOCATOR_IMPLEMENTATION`         | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
-| `NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION` | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
-| `NEW_TOP_UP_GATEWAY_IMPLEMENTATION`       | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
-| `NEW_CONSOLIDATION_BUS_IMPLEMENTATION`    | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
-| `NEW_WITHDRAWAL_VAULT_IMPLEMENTATION`     | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
-| `NEW_VALIDATOR_EXIT_DELAY_VERIFIER`       | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
-| `NEW_CONSOLIDATION_GATEWAY`               | `TODO`                                       | Not deployed on mainnet yet                                                                                 |
+| Constant                                  | Address                                      | Source                                                                      |
+| ----------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------- |
+| `CIRCUIT_BREAKER`                         | `0x6019CB557978296BA3C08a7B73225C0975DFB2F7` | docs.lido.fi/deployed-contracts                                             |
+| `CIRCUIT_BREAKER_COMMITTEE`               | `0x8772E3a2D86B9347A2688f9bc1808A6d8917760C` | pauser of the old ConsolidationGateway, docs.lido.fi/deployed-contracts     |
+| `PREDEPOSIT_GUARANTEE`                    | `0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3` | docs.lido.fi/deployed-contracts                                             |
+| `TOP_UP_GATEWAY`                          | `0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374` | docs.lido.fi/deployed-contracts                                             |
+| `CONSOLIDATION_BUS`                       | `0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8` | docs.lido.fi/deployed-contracts                                             |
+| `OLD_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f` | the LidoLocator entry replaced by the vote, docs.lido.fi/deployed-contracts |
+| `OLD_CONSOLIDATION_GATEWAY`               | `0x17be979344f2c2cC806229a532D92f8742C10462` | docs.lido.fi/deployed-contracts                                             |
+| `ORACLE_REPORT_SANITY_CHECKER`            | `0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9` | docs.lido.fi/deployed-contracts                                             |
+| `NEW_LIDO_LOCATOR_IMPLEMENTATION`         | `TODO`                                       | Not deployed on mainnet yet                                                 |
+| `NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION` | `TODO`                                       | Not deployed on mainnet yet                                                 |
+| `NEW_TOP_UP_GATEWAY_IMPLEMENTATION`       | `TODO`                                       | Not deployed on mainnet yet                                                 |
+| `NEW_CONSOLIDATION_BUS_IMPLEMENTATION`    | `TODO`                                       | Not deployed on mainnet yet                                                 |
+| `NEW_WITHDRAWAL_VAULT_IMPLEMENTATION`     | `TODO`                                       | Not deployed on mainnet yet                                                 |
+| `NEW_VALIDATOR_EXIT_DELAY_VERIFIER`       | `TODO`                                       | Not deployed on mainnet yet                                                 |
+| `NEW_CONSOLIDATION_GATEWAY`               | `TODO`                                       | Not deployed on mainnet yet                                                 |
 
 ### CSM
 
-| Constant           | Address                                      | Source                                                                                                                             |
-| ------------------ | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `CSM`              | `0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F` | `scripts` `configs/config_mainnet.py` `CSM_ADDRESS`                                                                                |
-| `CSM_FEE_ORACLE`   | `0x4D4074628678Bd302921c20573EEa1ed38DdF7FB` | `scripts` `configs/config_mainnet.py` `CS_FEE_ORACLE_ADDRESS`                                                                      |
-| `CSM_COMMITTEE`    | `0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f` | pauser of the old CSM Verifier and of the new CSM and CSM 0x02 Verifiers, `scripts` `configs/config_mainnet.py` `CSM_COMMITTEE_MS` |
-| `OLD_CSM_VERIFIER` | `0xfce7aB839e55de77730716D05b3553e45ab3A5Ba` | `scripts` `configs/config_mainnet.py` `CS_VERIFIER_ADDRESS`                                                                        |
-| `NEW_CSM_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                                                                                        |
+| Constant           | Address                                      | Source                                                                                                    |
+| ------------------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `CSM`              | `0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F` | docs.lido.fi/deployed-contracts                                                                           |
+| `CSM_FEE_ORACLE`   | `0x4D4074628678Bd302921c20573EEa1ed38DdF7FB` | docs.lido.fi/deployed-contracts                                                                           |
+| `CSM_COMMITTEE`    | `0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f` | pauser of the old CSM Verifier and of the new CSM and CSM 0x02 Verifiers, docs.lido.fi/deployed-contracts |
+| `OLD_CSM_VERIFIER` | `0xfce7aB839e55de77730716D05b3553e45ab3A5Ba` | docs.lido.fi/deployed-contracts                                                                           |
+| `NEW_CSM_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                                                               |
 
 ### CSM 0x02
 
-| Constant               | Address                                      | Source                                                             |
-| ---------------------- | -------------------------------------------- | ------------------------------------------------------------------ |
-| `CSM0X02`              | `0x792Cd25e4aE3578375031FB55e048E163A804F7B` | `scripts` `configs/config_mainnet.py` `CSM0X02_ADDRESS`            |
-| `CSM0X02_FEE_ORACLE`   | `0x0fB5EC09Cc975d8E1aF43063e51882798814f311` | `scripts` `configs/config_mainnet.py` `CSM0X02_FEE_ORACLE_ADDRESS` |
-| `OLD_CSM0X02_VERIFIER` | `0x69b4C32a43565e768794D41b4A265F86dE61b861` | `scripts` `configs/config_mainnet.py` `CSM0X02_VERIFIER_ADDRESS`   |
-| `NEW_CSM0X02_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                        |
+| Constant               | Address                                      | Source                          |
+| ---------------------- | -------------------------------------------- | ------------------------------- |
+| `CSM0X02`              | `0x792Cd25e4aE3578375031FB55e048E163A804F7B` | docs.lido.fi/deployed-contracts |
+| `CSM0X02_FEE_ORACLE`   | `0x0fB5EC09Cc975d8E1aF43063e51882798814f311` | docs.lido.fi/deployed-contracts |
+| `OLD_CSM0X02_VERIFIER` | `0x69b4C32a43565e768794D41b4A265F86dE61b861` | docs.lido.fi/deployed-contracts |
+| `NEW_CSM0X02_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet     |
 
 ### Curated Module v2
 
-| Constant             | Address                                      | Source                                                                                                                      |
-| -------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `CM_V2`              | `0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1` | `scripts` `configs/config_mainnet.py` `CURATED_V2_STAKING_MODULE_ADDRESS`                                                   |
-| `CM_V2_FEE_ORACLE`   | `0x8EeFCdbD984c30E472BcbF545783D051CB5114e5` | `scripts` `configs/config_mainnet.py` `CURATED_V2_FEE_ORACLE`                                                               |
-| `OLD_CM_V2_VERIFIER` | `0x8c9C8c8C91D6de09D256264B33E7C54794feb033` | `scripts` `configs/config_mainnet.py` `CURATED_V2_VERIFIER`                                                                 |
-| `CM_COMMITTEE`       | `0x2570e0b22AD904501dfB0d49575991ACB801dD91` | Curated Module committee, pauser of the old CM v2 Verifier, `scripts` `configs/config_mainnet.py` `CURATED_V2_COMMITTEE_MS` |
-| `NEW_CM_V2_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                                                                                 |
+| Constant             | Address                                      | Source                                                                                      |
+| -------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `CM_V2`              | `0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1` | docs.lido.fi/deployed-contracts                                                             |
+| `CM_V2_FEE_ORACLE`   | `0x8EeFCdbD984c30E472BcbF545783D051CB5114e5` | docs.lido.fi/deployed-contracts                                                             |
+| `OLD_CM_V2_VERIFIER` | `0x8c9C8c8C91D6de09D256264B33E7C54794feb033` | docs.lido.fi/deployed-contracts                                                             |
+| `CM_COMMITTEE`       | `0x2570e0b22AD904501dfB0d49575991ACB801dD91` | Curated Module committee, pauser of the old CM v2 Verifier, docs.lido.fi/deployed-contracts |
+| `NEW_CM_V2_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                                                 |
 
 ### Used by the fork test only
 
 The addresses the fork test reads or impersonates; the vote does not call them.
 
-| Constant                         | Address                                      | Source                                                                  |
-| -------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
-| `EMERGENCY_PROTECTED_TIMELOCK`   | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | `scripts` `configs/config_mainnet.py` `TIMELOCK`                        |
-| `ADMIN_EXECUTOR`                 | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | `scripts` `configs/config_mainnet.py` `DUAL_GOVERNANCE_EXECUTORS` `[0]` |
-| `RESEAL_MANAGER`                 | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | `scripts` `configs/config_mainnet.py` `RESEAL_MANAGER`                  |
-| `ORACLE_DAEMON_CONFIG`           | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | `scripts` `configs/config_mainnet.py` `ORACLE_DAEMON_CONFIG`            |
-| `EASY_TRACK_EVM_SCRIPT_EXECUTOR` | `0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977` | `scripts` `configs/config_mainnet.py` `EASYTRACK_EVMSCRIPT_EXECUTOR`    |
+| Constant                         | Address                                      | Source                          |
+| -------------------------------- | -------------------------------------------- | ------------------------------- |
+| `EMERGENCY_PROTECTED_TIMELOCK`   | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | docs.lido.fi/deployed-contracts |
+| `ADMIN_EXECUTOR`                 | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | docs.lido.fi/deployed-contracts |
+| `RESEAL_MANAGER`                 | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | docs.lido.fi/deployed-contracts |
+| `ORACLE_DAEMON_CONFIG`           | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | docs.lido.fi/deployed-contracts |
+| `EASY_TRACK_EVM_SCRIPT_EXECUTOR` | `0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977` | docs.lido.fi/deployed-contracts |
 
 ## Values
 
@@ -179,7 +179,7 @@ The addresses the fork test reads or impersonates; the vote does not call them.
 | `ACCOUNTING_ORACLE_CONSENSUS_VERSION`                                          | `7` (previous `6`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
 | `VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION`                                 | `6` (previous `5`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
 | `FEE_ORACLE_CONSENSUS_VERSION`, CSM, CSM 0x02 and Curated Module v2 FeeOracles | `5` (previous `4`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
-| `TIME_WINDOW_FROM`, `TIME_WINDOW_TO`                                           | `14 * 3600`, `23 * 3600` seconds of the UTC day | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+| `TIME_WINDOW_FROM`, `TIME_WINDOW_TO`                                           | `14 * 3600`, `23 * 3600` seconds of the UTC day | chosen for mainnet; the Hoodi vote has 06:00-23:00 UTC                                                                                                                        |
 | `SECOND_OPINION_ORACLE`                                                        | zero address                                    | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
 
 `setOracleReportLimits` receives this `LimitsList`, in the ABI order. The unchanged fields are the current mainnet values, read from `getOracleReportLimits()` of `ORACLE_REPORT_SANITY_CHECKER` at mainnet block 26677742; the three changed ones are marked and are the values of LIP-43 (https://github.com/lidofinance/lido-improvement-proposals/blob/b3d98d4142b5c2fa47dd3c1498ba348169a0e73f/LIPS/lip-43.md#L345-L347):
@@ -203,13 +203,13 @@ The addresses the fork test reads or impersonates; the vote does not call them.
 | `exitedValidatorEthAmountLimit`         | `32`                |
 | `externalPendingBalanceCapEth`          | `300`               |
 
-Execute the DG proposal only after the current AccountingOracle report is fully processed, including all extra-data chunks, and before the next reference slot. The daily window of item 1.50 only checks time; report completion must be checked before enactment.
+Execute only when no oracle has a report in progress: for AccountingOracle, ValidatorsExitBusOracle and the three FeeOracles, the report of the latest reference slot is processed, including all AccountingOracle extra-data chunks. The daily window only checks time. Reference slots that fall inside or right before the window: ValidatorsExitBusOracle at 16:48:11 and 21:36:11 UTC every day, and the Curated Module v2 FeeOracle at 13:29:47 UTC on 2027-01-25.
 
 ## Interfaces and ABIs
 
 This vote adds no interface and no ABI; it uses the ones already in the repository.
 
 - `IWithdrawalsManagerProxy` (item 1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`.
-- Reads of the fork test: `AccessControlEnumerable`, `IPausable`, `ConsolidationGateway`, `ConsolidationGatewayGloas`, `ConsolidationBus`, `WithdrawalVault`. The four getters of the redeployed contracts that the fork test reads (`GLOAS_SLOT`, `CAPELLA_SLOT`, `SLOTS_PER_HISTORICAL_ROOT`, `WITHDRAWAL_CREDENTIALS`) are declared in the test itself.
+- Reads of the fork test: `AccessControlEnumerable`, `IPausable`, `ConsolidationGateway`, `ConsolidationGatewayGloas`, `ConsolidationBus`, `WithdrawalVault`. The getters of the redeployed and replaced contracts that the fork test reads (`GLOAS_SLOT`, `WITHDRAWAL_CREDENTIALS` and the constructor values it compares between old and new) are declared in the test itself.
 - Event ABI of the base oracle event helper (`src/omnibuses/expected-events/base-oracle.ts`): `BaseOracle`.
 - Reads of the acceptance suites: `TopUpGatewayGloas`, `ConsolidationGatewayGloas`.
