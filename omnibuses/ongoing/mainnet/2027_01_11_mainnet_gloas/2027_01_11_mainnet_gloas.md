@@ -81,7 +81,7 @@ Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware ver
 
 ## Addresses
 
-Each address is a named constant in the vote files that use it: `VOTING` and `DUAL_GOVERNANCE` only in `Omnibus_2027_01_11_mainnet_gloas.sol`, those under "Used by the fork test only" only in `2027_01_11_mainnet_gloas.ts`, and all the others in both. The source of each address is the mainnet page of [docs.lido.fi deployed contracts](https://docs.lido.fi/deployed-contracts/). The ten `NEW_*` contracts are not deployed on mainnet yet: their addresses are `TODO` here and the zero address in the vote files.
+Each address is a named constant in the vote files that use it: `VOTING` and `DUAL_GOVERNANCE` only in `Omnibus_2027_01_11_mainnet_gloas.sol`, those under "Used by the fork test only" only in `2027_01_11_mainnet_gloas.ts`, and all the others in both. The source of each address is the mainnet page of [docs.lido.fi deployed contracts](https://docs.lido.fi/deployed-contracts/). The `NEW_*` contracts are not listed there before the vote: their sources are the deployment artifacts linked below.
 
 ### Governance and infrastructure
 
@@ -109,52 +109,52 @@ Each address is a named constant in the vote files that use it: `VOTING` and `DU
 
 ### Core contracts
 
-| Constant                                  | Address                                      | Source                                                                      |
-| ----------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------- |
-| `CIRCUIT_BREAKER`                         | `0x6019CB557978296BA3C08a7B73225C0975DFB2F7` | docs.lido.fi/deployed-contracts                                             |
-| `CIRCUIT_BREAKER_COMMITTEE`               | `0x8772E3a2D86B9347A2688f9bc1808A6d8917760C` | pauser of the old ConsolidationGateway, docs.lido.fi/deployed-contracts     |
-| `PREDEPOSIT_GUARANTEE`                    | `0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3` | docs.lido.fi/deployed-contracts                                             |
-| `TOP_UP_GATEWAY`                          | `0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374` | docs.lido.fi/deployed-contracts                                             |
-| `CONSOLIDATION_BUS`                       | `0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8` | docs.lido.fi/deployed-contracts                                             |
-| `OLD_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f` | the LidoLocator entry replaced by the vote, docs.lido.fi/deployed-contracts |
-| `OLD_CONSOLIDATION_GATEWAY`               | `0x17be979344f2c2cC806229a532D92f8742C10462` | docs.lido.fi/deployed-contracts                                             |
-| `ORACLE_REPORT_SANITY_CHECKER`            | `0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9` | docs.lido.fi/deployed-contracts                                             |
-| `NEW_LIDO_LOCATOR_IMPLEMENTATION`         | `TODO`                                       | Not deployed on mainnet yet                                                 |
-| `NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION` | `TODO`                                       | Not deployed on mainnet yet                                                 |
-| `NEW_TOP_UP_GATEWAY_IMPLEMENTATION`       | `TODO`                                       | Not deployed on mainnet yet                                                 |
-| `NEW_CONSOLIDATION_BUS_IMPLEMENTATION`    | `TODO`                                       | Not deployed on mainnet yet                                                 |
-| `NEW_WITHDRAWAL_VAULT_IMPLEMENTATION`     | `TODO`                                       | Not deployed on mainnet yet                                                 |
-| `NEW_VALIDATOR_EXIT_DELAY_VERIFIER`       | `TODO`                                       | Not deployed on mainnet yet                                                 |
-| `NEW_CONSOLIDATION_GATEWAY`               | `TODO`                                       | Not deployed on mainnet yet                                                 |
+| Constant                                  | Address                                      | Source                                                                                                        |
+| ----------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `CIRCUIT_BREAKER`                         | `0x6019CB557978296BA3C08a7B73225C0975DFB2F7` | docs.lido.fi/deployed-contracts                                                                               |
+| `CIRCUIT_BREAKER_COMMITTEE`               | `0x8772E3a2D86B9347A2688f9bc1808A6d8917760C` | pauser of the old ConsolidationGateway, docs.lido.fi/deployed-contracts                                       |
+| `PREDEPOSIT_GUARANTEE`                    | `0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3` | docs.lido.fi/deployed-contracts                                                                               |
+| `TOP_UP_GATEWAY`                          | `0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374` | docs.lido.fi/deployed-contracts                                                                               |
+| `CONSOLIDATION_BUS`                       | `0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8` | docs.lido.fi/deployed-contracts                                                                               |
+| `OLD_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f` | the LidoLocator entry replaced by the vote, docs.lido.fi/deployed-contracts                                   |
+| `OLD_CONSOLIDATION_GATEWAY`               | `0x17be979344f2c2cC806229a532D92f8742C10462` | docs.lido.fi/deployed-contracts                                                                               |
+| `ORACLE_REPORT_SANITY_CHECKER`            | `0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9` | docs.lido.fi/deployed-contracts                                                                               |
+| `NEW_LIDO_LOCATOR_IMPLEMENTATION`         | `0x9bDF9DaDcB30F603a7AAbc9Da94B00E1274c69D1` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L642  |
+| `NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION` | `0x8F35bE9658D4c1cfa3DcA3FE5A1A4531E82d2bb7` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L783  |
+| `NEW_TOP_UP_GATEWAY_IMPLEMENTATION`       | `0xD306d1139ADd7f695C78472b9a6cefd9C09E6840` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L883  |
+| `NEW_CONSOLIDATION_BUS_IMPLEMENTATION`    | `0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L289  |
+| `NEW_WITHDRAWAL_VAULT_IMPLEMENTATION`     | `0xe5Ed3396671d895EE4885F221d86d58b4Bedb10E` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L1324 |
+| `NEW_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xAd928b8753B35357907C092f21d27aCC0709045E` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L1176 |
+| `NEW_CONSOLIDATION_GATEWAY`               | `0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L295  |
 
 ### CSM
 
-| Constant           | Address                                      | Source                                                                                                    |
-| ------------------ | -------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `CSM`              | `0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F` | docs.lido.fi/deployed-contracts                                                                           |
-| `CSM_FEE_ORACLE`   | `0x4D4074628678Bd302921c20573EEa1ed38DdF7FB` | docs.lido.fi/deployed-contracts                                                                           |
-| `CSM_COMMITTEE`    | `0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f` | pauser of the old CSM Verifier and of the new CSM and CSM 0x02 Verifiers, docs.lido.fi/deployed-contracts |
-| `OLD_CSM_VERIFIER` | `0xfce7aB839e55de77730716D05b3553e45ab3A5Ba` | docs.lido.fi/deployed-contracts                                                                           |
-| `NEW_CSM_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                                                               |
+| Constant           | Address                                      | Source                                                                                                                                          |
+| ------------------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CSM`              | `0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `CSM_FEE_ORACLE`   | `0x4D4074628678Bd302921c20573EEa1ed38DdF7FB` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `CSM_COMMITTEE`    | `0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f` | pauser of the old CSM Verifier and of the new CSM and CSM 0x02 Verifiers, docs.lido.fi/deployed-contracts                                       |
+| `OLD_CSM_VERIFIER` | `0xfce7aB839e55de77730716D05b3553e45ab3A5Ba` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `NEW_CSM_VERIFIER` | `0x8F54FaEEc3801c20Dc04ab8380E9dfd01f68c96F` | https://github.com/lidofinance/staking-modules/blob/cfbb5ee6c92bad9f23a85c4217e0f60d7c507bbe/artifacts/mainnet/csm/upgrade-v3-mainnet.json#L187 |
 
 ### CSM 0x02
 
-| Constant               | Address                                      | Source                          |
-| ---------------------- | -------------------------------------------- | ------------------------------- |
-| `CSM0X02`              | `0x792Cd25e4aE3578375031FB55e048E163A804F7B` | docs.lido.fi/deployed-contracts |
-| `CSM0X02_FEE_ORACLE`   | `0x0fB5EC09Cc975d8E1aF43063e51882798814f311` | docs.lido.fi/deployed-contracts |
-| `OLD_CSM0X02_VERIFIER` | `0x69b4C32a43565e768794D41b4A265F86dE61b861` | docs.lido.fi/deployed-contracts |
-| `NEW_CSM0X02_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet     |
+| Constant               | Address                                      | Source                                                                                                                                         |
+| ---------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CSM0X02`              | `0x792Cd25e4aE3578375031FB55e048E163A804F7B` | docs.lido.fi/deployed-contracts                                                                                                                |
+| `CSM0X02_FEE_ORACLE`   | `0x0fB5EC09Cc975d8E1aF43063e51882798814f311` | docs.lido.fi/deployed-contracts                                                                                                                |
+| `OLD_CSM0X02_VERIFIER` | `0x69b4C32a43565e768794D41b4A265F86dE61b861` | docs.lido.fi/deployed-contracts                                                                                                                |
+| `NEW_CSM0X02_VERIFIER` | `0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54` | https://github.com/lidofinance/staking-modules/blob/cfbb5ee6c92bad9f23a85c4217e0f60d7c507bbe/artifacts/mainnet/csm0x02/deploy-mainnet.json#L96 |
 
 ### Curated Module v2
 
-| Constant             | Address                                      | Source                                                                                      |
-| -------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `CM_V2`              | `0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1` | docs.lido.fi/deployed-contracts                                                             |
-| `CM_V2_FEE_ORACLE`   | `0x8EeFCdbD984c30E472BcbF545783D051CB5114e5` | docs.lido.fi/deployed-contracts                                                             |
-| `OLD_CM_V2_VERIFIER` | `0x8c9C8c8C91D6de09D256264B33E7C54794feb033` | docs.lido.fi/deployed-contracts                                                             |
-| `CM_COMMITTEE`       | `0x2570e0b22AD904501dfB0d49575991ACB801dD91` | Curated Module committee, pauser of the old CM v2 Verifier, docs.lido.fi/deployed-contracts |
-| `NEW_CM_V2_VERIFIER` | `TODO`                                       | Not deployed on mainnet yet                                                                 |
+| Constant             | Address                                      | Source                                                                                                                                          |
+| -------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CM_V2`              | `0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `CM_V2_FEE_ORACLE`   | `0x8EeFCdbD984c30E472BcbF545783D051CB5114e5` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `OLD_CM_V2_VERIFIER` | `0x8c9C8c8C91D6de09D256264B33E7C54794feb033` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `CM_COMMITTEE`       | `0x2570e0b22AD904501dfB0d49575991ACB801dD91` | Curated Module committee, pauser of the old CM v2 Verifier, docs.lido.fi/deployed-contracts                                                     |
+| `NEW_CM_V2_VERIFIER` | `0x3eBBbab64306dea773d430A2934edeb1B353b203` | https://github.com/lidofinance/staking-modules/blob/cfbb5ee6c92bad9f23a85c4217e0f60d7c507bbe/artifacts/mainnet/curated/deploy-mainnet.json#L624 |
 
 ### Used by the fork test only
 

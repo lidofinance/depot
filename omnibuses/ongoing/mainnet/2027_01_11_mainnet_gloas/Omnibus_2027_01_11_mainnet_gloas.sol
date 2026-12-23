@@ -40,17 +40,16 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
     address public constant TIME_CONSTRAINTS = 0x2a30F5aC03187674553024296bed35Aa49749DDa;
     address public constant ZERO_ADDRESS = address(0);
 
-    // TODO: not deployed on mainnet yet
-    address public constant NEW_LIDO_LOCATOR_IMPLEMENTATION = address(0);
-    address public constant NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION = address(0);
-    address public constant NEW_TOP_UP_GATEWAY_IMPLEMENTATION = address(0);
-    address public constant NEW_CONSOLIDATION_BUS_IMPLEMENTATION = address(0);
-    address public constant NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = address(0);
-    address public constant NEW_VALIDATOR_EXIT_DELAY_VERIFIER = address(0);
-    address public constant NEW_CONSOLIDATION_GATEWAY = address(0);
-    address public constant NEW_CSM_VERIFIER = address(0);
-    address public constant NEW_CSM0X02_VERIFIER = address(0);
-    address public constant NEW_CM_V2_VERIFIER = address(0);
+    address public constant NEW_LIDO_LOCATOR_IMPLEMENTATION = 0x9bDF9DaDcB30F603a7AAbc9Da94B00E1274c69D1;
+    address public constant NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION = 0x8F35bE9658D4c1cfa3DcA3FE5A1A4531E82d2bb7;
+    address public constant NEW_TOP_UP_GATEWAY_IMPLEMENTATION = 0xD306d1139ADd7f695C78472b9a6cefd9C09E6840;
+    address public constant NEW_CONSOLIDATION_BUS_IMPLEMENTATION = 0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F;
+    address public constant NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = 0xe5Ed3396671d895EE4885F221d86d58b4Bedb10E;
+    address public constant NEW_VALIDATOR_EXIT_DELAY_VERIFIER = 0xAd928b8753B35357907C092f21d27aCC0709045E;
+    address public constant NEW_CONSOLIDATION_GATEWAY = 0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba;
+    address public constant NEW_CSM_VERIFIER = 0x8F54FaEEc3801c20Dc04ab8380E9dfd01f68c96F;
+    address public constant NEW_CSM0X02_VERIFIER = 0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54;
+    address public constant NEW_CM_V2_VERIFIER = 0x3eBBbab64306dea773d430A2934edeb1B353b203;
 
     address public constant LIDO_LOCATOR = 0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb;
     address public constant STAKING_ROUTER = 0xFdDf38947aFB03C621C71b06C9C70bce73f12999;

@@ -18,9 +18,6 @@ const accessControl = [
 ] as const;
 const gatewayAbi = parseAbi([
   ...accessControl,
-  "function GI_FIRST_VALIDATOR_PREV() view returns (bytes32)",
-  "function GI_FIRST_VALIDATOR_CURR() view returns (bytes32)",
-  "function PIVOT_SLOT() view returns (uint64)",
   "function getConsolidationRequestLimitFullInfo() view returns (uint256, uint256, uint256, uint256, uint256)",
   "function isPaused() view returns (bool)",
   "function addConsolidationRequests((bytes[] sourcePubkeys, (bytes32[] proof, bytes pubkey, uint256 validatorIndex, uint64 childBlockTimestamp, uint64 slot, uint64 proposerIndex) targetWitness)[] groups, address refundRecipient) payable",
@@ -54,9 +51,9 @@ const migratorAbi = parseAbi([
 
 const configurations = {
   mainnet: {
-    gateway: "0x17be979344f2c2cC806229a532D92f8742C10462",
+    gateway: "0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba",
     bus: "0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8",
-    busImplementation: "0xFfDe8Acab9D7037f29198Ad03ad6d05bac8B0a2E",
+    busImplementation: "0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F",
     migrator: "0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7",
     migratorImplementation: "0x6Fb4c152F092373dD71f0C07C83c1E77406599aB",
     publishers: ["0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7", "0xc8a7F4917cA03FDCD24a5E11A48Ab448318976e7"],
@@ -68,7 +65,10 @@ const configurations = {
     committee: "0x2570e0b22AD904501dfB0d49575991ACB801dD91",
     easyTrackExecutor: "0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977",
     batchSize: 200n,
-    limitManagerRole: "EXIT_LIMIT_MANAGER_ROLE",
+    limitManagerRole: "CONSOLIDATION_LIMIT_MANAGER_ROLE",
+    gloasSlot: 16_179_200n,
+    validatorsGIndex: 358n,
+    validatorsGIndexPreGloas: 75n,
   },
   hoodi: {
     gateway: "0x5e0177993d9C11bA62771711e676289d0E9c9E82",
@@ -97,7 +97,6 @@ const mainnetCuratedV2Migrator = {
   curatedV2ModuleId: 4n,
 } as const;
 
-const firstValidator = "0x0000000000000000000000000000000000000000000000000096000000000028";
 const limits = { maxRequests: 2900n, perFrame: 1n, frameDuration: 30n, maxGroups: 10n, executionDelay: 86400n };
 const stranger = "0x000000000000000000000000000000000000bEEF";
 
@@ -129,24 +128,7 @@ describe("Consolidation acceptance", function () {
   });
 
   describe("gateway", function () {
-    it("has the expected locator wiring and immutable beacon parameters", async function () {
-      if ("gloasSlot" in expected) {
-        this.skip();
-      }
-      assert.equal(
-        (await client.read(contract(LidoLocator_ABI, expected.locator), "consolidationGateway")).toLowerCase(),
-        gateway.address.toLowerCase(),
-        "locator consolidation gateway",
-      );
-      assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_PREV"), firstValidator, "previous validator gindex");
-      assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_CURR"), firstValidator, "current validator gindex");
-      assert.equal(await client.read(gateway, "PIVOT_SLOT"), 0n, "pivot slot");
-    });
-
     it("has the expected locator wiring and Gloas immutable beacon parameters", async function () {
-      if (!("gloasSlot" in expected)) {
-        this.skip();
-      }
       assert.equal(
         (await client.read(contract(LidoLocator_ABI, expected.locator), "consolidationGateway")).toLowerCase(),
         gateway.address.toLowerCase(),
