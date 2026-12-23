@@ -160,13 +160,14 @@ Each address is a named constant in the vote files that use it: `VOTING` and `DU
 
 The addresses the fork test reads or impersonates; the vote does not call them.
 
-| Constant                         | Address                                      | Source                          |
-| -------------------------------- | -------------------------------------------- | ------------------------------- |
-| `EMERGENCY_PROTECTED_TIMELOCK`   | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | docs.lido.fi/deployed-contracts |
-| `ADMIN_EXECUTOR`                 | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | docs.lido.fi/deployed-contracts |
-| `RESEAL_MANAGER`                 | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | docs.lido.fi/deployed-contracts |
-| `ORACLE_DAEMON_CONFIG`           | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | docs.lido.fi/deployed-contracts |
-| `EASY_TRACK_EVM_SCRIPT_EXECUTOR` | `0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977` | docs.lido.fi/deployed-contracts |
+| Constant                         | Address                                      | Source                            |
+| -------------------------------- | -------------------------------------------- | --------------------------------- |
+| `EMERGENCY_PROTECTED_TIMELOCK`   | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | docs.lido.fi/deployed-contracts   |
+| `ADMIN_EXECUTOR`                 | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | docs.lido.fi/deployed-contracts   |
+| `RESEAL_MANAGER`                 | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | docs.lido.fi/deployed-contracts   |
+| `ORACLE_DAEMON_CONFIG`           | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | docs.lido.fi/deployed-contracts   |
+| `EASY_TRACK_EVM_SCRIPT_EXECUTOR` | `0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977` | docs.lido.fi/deployed-contracts   |
+| `RELAY_MAINTENANCE_COMMITTEE`    | `0x98be4a407Bff0c125e25fBE9Eb1165504349c37d` | docs.lido.fi/multisigs/committees |
 
 ## Values
 

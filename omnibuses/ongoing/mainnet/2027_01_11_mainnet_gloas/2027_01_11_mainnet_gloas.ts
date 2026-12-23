@@ -1,6 +1,16 @@
 import { assert } from "chai";
 import { rejects } from "node:assert/strict";
-import { Address, encodeErrorResult, Hex, keccak256, parseAbi, toHex } from "viem";
+import {
+  Address,
+  concat,
+  encodeAbiParameters,
+  encodeErrorResult,
+  Hex,
+  keccak256,
+  parseAbi,
+  parseAbiParameters,
+  toHex,
+} from "viem";
 
 import { AccessControl_ABI } from "@/abi/AccessControl.abi";
 import { AccessControlEnumerable_ABI } from "@/abi/AccessControlEnumerable.abi";
@@ -29,7 +39,7 @@ import { contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { expectedEvents as ev, Omnibus } from "@/src/omnibuses";
 import { ProposalStatus } from "@/src/omnibuses/dual-governance";
-import { isRevertedWith } from "@/test/protocol/helpers/reverts";
+import { isRevertedWith, solidityError } from "@/test/protocol/helpers/reverts";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
@@ -86,6 +96,13 @@ const REMOVE_MEV_BOOST_RELAYS_FACTORY = "0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0
 const EDIT_MEV_BOOST_RELAY_FACTORY = "0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535";
 const RELAY_ALLOWED_LIST = "0xF95f069F9AD107938F6ba802a3da87892298610E";
 const EASY_TRACK_EVM_SCRIPT_EXECUTOR = "0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977";
+const RELAY_MAINTENANCE_COMMITTEE = "0x98be4a407Bff0c125e25fBE9Eb1165504349c37d";
+
+const NEW_RELAY_URI = "https://relay.example.com";
+const RELAY_OPERATOR = "Example operator";
+const RELAY_DESCRIPTION = "Example relay";
+const RELAY_NOT_OWNER_OR_MANAGER_REVERT = solidityError("msg.sender not owner or manager");
+const FACTORY_NOT_FOUND_REVERT = solidityError("EVM_SCRIPT_FACTORY_NOT_FOUND");
 
 const DEFAULT_ADMIN_ROLE = "0x0000000000000000000000000000000000000000000000000000000000000000";
 const PAUSE_ROLE = keccak256(toHex("PAUSE_ROLE"));
@@ -105,6 +122,15 @@ const FEE_ORACLE_CONSENSUS_VERSION = 5n;
 // The vote must leave this OracleDaemonConfig key unset: the limit is set on ValidatorsExitBusOracle instead
 const MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY = "MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT";
 const VEBO_MAX_VALIDATORS_PER_REPORT = 500n;
+const EXIT_REQUESTS_AT_LIMIT = 500;
+const EXIT_REQUESTS_OVER_LIMIT = 501;
+const EXIT_REQUESTS_DATA_FORMAT = 1n;
+const EXIT_REQUESTS_MODULE_ID = 1;
+const TOO_MANY_EXIT_REQUESTS_REVERT = encodeErrorResult({
+  abi: ValidatorsExitBusOracle_ABI,
+  errorName: "TooManyExitRequestsInReport",
+  args: [BigInt(EXIT_REQUESTS_OVER_LIMIT), BigInt(EXIT_REQUESTS_AT_LIMIT)],
+});
 
 const MAINNET_GLOAS_SLOT = 16_179_200n;
 const MAINNET_CAPELLA_SLOT = 6_209_536n;
@@ -343,6 +369,65 @@ async function checkCommitteePausesOnlyNewPausable(
   });
 }
 
+function encodeRelays(uri: string) {
+  return encodeAbiParameters(
+    parseAbiParameters("(string uri, string operator, bool is_mandatory, string description)[]"),
+    [[{ uri, operator: RELAY_OPERATOR, is_mandatory: false, description: RELAY_DESCRIPTION }]],
+  );
+}
+
+async function readRelayMotions(client: DevRpcClient) {
+  const [{ uri: existingUri }] = await client.read(contracts.relayAllowedList, "get_relays");
+  return [
+    [ADD_MEV_BOOST_RELAYS_FACTORY, encodeRelays(NEW_RELAY_URI)],
+    [REMOVE_MEV_BOOST_RELAYS_FACTORY, encodeAbiParameters(parseAbiParameters("string[]"), [[existingUri]])],
+    [EDIT_MEV_BOOST_RELAY_FACTORY, encodeRelays(existingUri)],
+  ] as const;
+}
+
+async function simulateAddRelay(client: DevRpcClient, from: Address) {
+  return client.simulate(
+    contracts.relayAllowedList,
+    "add_relay",
+    [NEW_RELAY_URI, RELAY_OPERATOR, false, RELAY_DESCRIPTION],
+    { from },
+  );
+}
+
+// The max validators per report limits these submissions (Easy Track exit requests), not oracle reports
+async function simulateExitRequests(client: DevRpcClient, count: number) {
+  const data = concat(
+    Array.from({ length: count }, (_, index) =>
+      concat([
+        toHex(EXIT_REQUESTS_MODULE_ID, { size: 3 }),
+        toHex(0, { size: 5 }),
+        toHex(index, { size: 8 }),
+        toHex(index, { size: 48 }),
+      ]),
+    ),
+  );
+  const exitRequestsHash = keccak256(
+    encodeAbiParameters(parseAbiParameters("bytes, uint256"), [data, EXIT_REQUESTS_DATA_FORMAT]),
+  );
+
+  await client.withSnapshot(async () => {
+    await client.impersonate(EASY_TRACK_EVM_SCRIPT_EXECUTOR, 10n ** 18n);
+    try {
+      await client.write(contracts.validatorsExitBusOracle, "submitExitRequestsHash", [exitRequestsHash], {
+        from: EASY_TRACK_EVM_SCRIPT_EXECUTOR,
+      });
+      await client.simulate(
+        contracts.validatorsExitBusOracle,
+        "submitExitRequestsData",
+        [{ data, dataFormat: EXIT_REQUESTS_DATA_FORMAT }],
+        { from: EASY_TRACK_EVM_SCRIPT_EXECUTOR },
+      );
+    } finally {
+      await client.stopImpersonating(EASY_TRACK_EVM_SCRIPT_EXECUTOR);
+    }
+  });
+}
+
 /**
  * Moves the chain so that the proposal, scheduled right away and executed after the timelock delay,
  * is executed at `dayTime` seconds after a UTC midnight.
@@ -375,6 +460,12 @@ export default Omnibus.create({
     await checks.easyTrack.checkFactoryExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
 
+    for (const [factory, callData] of await readRelayMotions(client)) {
+      await client.simulate(contracts.easyTrack, "createMotion", [factory, callData], {
+        from: RELAY_MAINTENANCE_COMMITTEE,
+      });
+    }
+
     const { voteEvents, voteId, submittedProposalIds } = await passOmnibus();
 
     voteEvents.item(ITEM_TITLE);
@@ -404,7 +495,7 @@ export default Omnibus.create({
     assert.equal(executor, ADMIN_EXECUTOR);
   },
 
-  testProposal: async ({ client, passProposals, submittedProposalIds }) => {
+  testProposal: async ({ client, passProposals, submittedProposalIds, checks }) => {
     const {
       locator,
       locatorProxy,
@@ -580,6 +671,24 @@ export default Omnibus.create({
 
     assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
     assert.equal(await client.read(relayAllowedList, "get_manager"), EASY_TRACK_EVM_SCRIPT_EXECUTOR);
+    await simulateAddRelay(client, EASY_TRACK_EVM_SCRIPT_EXECUTOR);
+
+    await simulateExitRequests(client, EXIT_REQUESTS_OVER_LIMIT);
+
+    for (const [target, role] of [
+      [ORACLE_REPORT_SANITY_CHECKER, ALL_LIMITS_MANAGER_ROLE],
+      [ACCOUNTING_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [VALIDATORS_EXIT_BUS_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CSM_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CSM0X02_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CM_V2_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+    ] as const) {
+      await checks.accessControl.checkOzRoleNotGranted({
+        contracts: { accessControl: contract(AccessControl_ABI, target) },
+        role,
+        account: AGENT,
+      });
+    }
 
     await client.withSnapshot(async () => {
       await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_BEFORE_WINDOW);
@@ -1081,5 +1190,24 @@ export default Omnibus.create({
 
     assert.equal(await client.read(relayAllowedList, "get_manager"), ZERO_ADDRESS);
     assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
+
+    for (const [factory, callData] of await readRelayMotions(client)) {
+      await rejects(
+        client.simulate(contracts.easyTrack, "createMotion", [factory, callData], {
+          from: RELAY_MAINTENANCE_COMMITTEE,
+        }),
+        (error: unknown) => isRevertedWith(error, FACTORY_NOT_FOUND_REVERT),
+        `A motion can still be created through ${factory}`,
+      );
+    }
+    await rejects(simulateAddRelay(client, EASY_TRACK_EVM_SCRIPT_EXECUTOR), (error: unknown) =>
+      isRevertedWith(error, RELAY_NOT_OWNER_OR_MANAGER_REVERT),
+    );
+    await simulateAddRelay(client, AGENT);
+
+    await rejects(simulateExitRequests(client, EXIT_REQUESTS_OVER_LIMIT), (error: unknown) =>
+      isRevertedWith(error, TOO_MANY_EXIT_REQUESTS_REVERT),
+    );
+    await simulateExitRequests(client, EXIT_REQUESTS_AT_LIMIT);
   },
 });
