@@ -7,7 +7,7 @@ import { getGovernanceContracts } from "@/src/omnibuses/governance-contracts";
 
 const configurations = {
   mainnet: {
-    implementation: "0x60E09F1791F1168d0450E4F100616B4a3F95119C",
+    implementation: "0x9bDF9DaDcB30F603a7AAbc9Da94B00E1274c69D1",
     admin: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     accountingOracle: "0x852deD011285fe67063a08005c71a85690503Cee",
     depositSecurityModule: "0x39BB5d491e98A44D1bfe8047A737a81E296a63E0",
@@ -23,10 +23,10 @@ const configurations = {
     withdrawalVault: "0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f",
     oracleDaemonConfig: "0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09",
     topUpGateway: "0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374",
-    consolidationGateway: "0x17be979344f2c2cC806229a532D92f8742C10462",
+    consolidationGateway: "0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba",
     triggerableWithdrawalsGateway: "0xDC00116a0D3E064427dA2600449cfD2566B3037B",
     wstETH: "0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0",
-    validatorExitDelayVerifier: "0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f",
+    validatorExitDelayVerifier: "0xAd928b8753B35357907C092f21d27aCC0709045E",
     accounting: "0x23ED611be0e1a820978875C0122F92260804cdDf",
     vaultHub: "0x1d201BE093d847f6446530Efb0E8Fb426d176709",
     vaultFactory: "0x02Ca7772FF14a9F6c1a08aF385aA96bb1b34175A",

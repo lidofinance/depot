@@ -236,3 +236,13 @@ The module helpers match the supplied values but leave each event's final sender
 | `ev.timeConstraints.timeWithinDayTimeChecked(timeConstraints, input)` | `{ startDayTime: number, endDayTime: number }` | `TimeWithinDayTimeChecked(startDayTime, endDayTime)` |
 
 Day times are seconds since UTC midnight. `checkTimeWithinDayTimeAndEmit` is a direct call of the DG proposal executor, so register the event with `proposal.call(index, events)` on its own call, outside any Agent forward group.
+
+### MEV-Boost Relay Allowed List
+
+[MEV-Boost Relay Allowed List event helpers](../../../src/omnibuses/expected-events/mev-boost-relay-allowed-list.ts) accept a typed MEVBoostRelayAllowedList contract handle:
+
+| Event helper                                                     | Input                     | Expected domain event         |
+| ---------------------------------------------------------------- | ------------------------- | ----------------------------- |
+| `ev.mevBoostRelayAllowedList.managerChanged(allowedList, input)` | `{ newManager: Address }` | `ManagerChanged(new_manager)` |
+
+`dismiss_manager()` emits it with the zero address.

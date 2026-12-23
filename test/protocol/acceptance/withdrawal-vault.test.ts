@@ -22,7 +22,7 @@ const vaultAbi = parseAbi([
 const configurations = {
   mainnet: {
     vault: "0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f",
-    implementation: "0xfB4521BD151BFB45DB6045D2d07e58e0f597e340",
+    implementation: "0xe5Ed3396671d895EE4885F221d86d58b4Bedb10E",
     admin: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     lido: "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",
     gateway: "0xDC00116a0D3E064427dA2600449cfD2566B3037B",

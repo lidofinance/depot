@@ -14,13 +14,16 @@ import { getGovernanceContracts } from "@/src/omnibuses/governance-contracts";
 const configurations = {
   mainnet: {
     gateway: "0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374",
-    implementation: "0xb08dBc68C521cD7A4318dc4C807a42bEB20f1106",
+    implementation: "0xD306d1139ADd7f695C78472b9a6cefd9C09E6840",
     agent: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     locator: "0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb",
     circuitBreaker: "0x6019CB557978296BA3C08a7B73225C0975DFB2F7",
     resealManager: "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24",
     depositor: "0x6Aa249bA53A3abcaC52F91146583B3eE2Ee4C7F5",
     minBlockDistance: 75n,
+    gloasSlot: 16_179_200n,
+    validatorsGIndex: 358n,
+    validatorsGIndexPreGloas: 75n,
   },
   hoodi: {
     gateway: "0x10DBEb3367876826d00D21718D1d893e0fbD2956",
@@ -43,7 +46,6 @@ const limits = {
   targetBalanceGwei: 2_046_750_000_000n,
   minTopUpGwei: 2_000_000_000n,
 };
-const firstValidator = "0x0000000000000000000000000000000000000000000000000096000000000028";
 
 describe("TopUpGateway acceptance", function () {
   let client: DevRpcClient;
@@ -69,25 +71,7 @@ describe("TopUpGateway acceptance", function () {
     assert.equal((await client.read(proxy, "proxy__getAdmin")).toLowerCase(), expected.agent.toLowerCase(), "admin");
   });
 
-  it("has the expected immutable beacon parameters and locator wiring", async function () {
-    if ("gloasSlot" in expected) {
-      this.skip();
-    }
-    assert.equal(await client.read(gateway, "SLOTS_PER_EPOCH"), 32n, "slots per epoch");
-    assert.equal(await client.read(gateway, "PIVOT_SLOT"), 0n, "pivot slot");
-    assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_PREV"), firstValidator, "previous validator gindex");
-    assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_CURR"), firstValidator, "current validator gindex");
-    assert.equal(
-      (await client.read(contract(LidoLocator_ABI, expected.locator), "topUpGateway")).toLowerCase(),
-      gateway.address.toLowerCase(),
-      "locator top-up gateway",
-    );
-  });
-
   it("has the expected Gloas immutable beacon parameters and locator wiring", async function () {
-    if (!("gloasSlot" in expected)) {
-      this.skip();
-    }
     assert.equal(await client.read(gateway, "SLOTS_PER_EPOCH"), 32n, "slots per epoch");
     const gloasGateway = contract(TopUpGatewayGloas_ABI, expected.gateway);
     assert.equal(await client.read(gloasGateway, "GLOAS_SLOT"), expected.gloasSlot, "gloas slot");

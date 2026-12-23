@@ -1,0 +1,216 @@
+# Omnibus "2027-01-11 Mainnet Gloas"
+
+## Omnibus Description
+
+Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility). Items, order and titles follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8, since the StakingRouter max top-up per block is not changed on mainnet, and the execution window of item 1.50, which is 14:00-23:00 instead of 06:00-23:00 UTC. The title of item 1 also names the dismissal of the MEV-Boost Relay Allowed List manager. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Item 1.49 and items 2-4 are not part of LIP-43: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
+
+<!-- OMNIBUS_DESCRIPTION -->
+
+1. Submit the Gloas upgrade and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance
+
+   1.1. Upgrade LidoLocator implementation
+   1.2. Upgrade PredepositGuarantee implementation
+   1.3. Upgrade TopUpGateway implementation
+   1.4. Upgrade ConsolidationBus implementation
+   1.5. Upgrade WithdrawalVault implementation
+   1.6. Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier
+   1.7. Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier
+   1.8. Unregister the old ConsolidationGateway from CircuitBreaker
+   1.9. Register the new ConsolidationGateway on CircuitBreaker
+   1.10. Revoke VERIFIER_ROLE on CSM from the old CSM Verifier
+   1.11. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM from the old CSM Verifier
+   1.12. Unregister the old CSM Verifier from CircuitBreaker
+   1.13. Grant VERIFIER_ROLE on CSM to the new CSM Verifier
+   1.14. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier
+   1.15. Register the new CSM Verifier on CircuitBreaker
+   1.16. Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
+   1.17. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
+   1.18. Unregister the old CSM 0x02 Verifier from CircuitBreaker
+   1.19. Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
+   1.20. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
+   1.21. Register the new CSM 0x02 Verifier on CircuitBreaker
+   1.22. Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
+   1.23. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
+   1.24. Unregister the old Curated Module v2 Verifier from CircuitBreaker
+   1.25. Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
+   1.26. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
+   1.27. Register the new Curated Module v2 Verifier on CircuitBreaker
+   1.28. Grant EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle to Aragon Agent
+   1.29. Set the max validators per report on ValidatorsExitBusOracle to 500
+   1.30. Revoke EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle from Aragon Agent
+   1.31. Grant ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker to Aragon Agent
+   1.32. Update OracleReportSanityChecker limits: exited 411975, consolidation 205875, max exit requested 11520
+   1.33. Revoke ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker from Aragon Agent
+   1.34. Grant MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle to Aragon Agent
+   1.35. Set the AccountingOracle consensus version to 7
+   1.36. Revoke MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle from Aragon Agent
+   1.37. Grant MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle to Aragon Agent
+   1.38. Set the ValidatorsExitBusOracle consensus version to 6
+   1.39. Revoke MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle from Aragon Agent
+   1.40. Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle to Aragon Agent
+   1.41. Set the CSM FeeOracle consensus version to 5
+   1.42. Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle from Aragon Agent
+   1.43. Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle to Aragon Agent
+   1.44. Set the CSM 0x02 FeeOracle consensus version to 5
+   1.45. Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle from Aragon Agent
+   1.46. Grant MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle to Aragon Agent
+   1.47. Set the Curated Module v2 FeeOracle consensus version to 5
+   1.48. Revoke MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle from Aragon Agent
+   1.49. Dismiss the manager of the MEV-Boost Relay Allowed List
+   1.50. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
+
+2. Remove AddMEVBoostRelays EVM script factory 0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60 from Easy Track
+3. Remove RemoveMEVBoostRelays EVM script factory 0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306 from Easy Track
+4. Remove EditMEVBoostRelay EVM script factory 0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535 from Easy Track
+
+<!-- OMNIBUS_DESCRIPTION -->
+
+Items 1.1-1.49 are the 49 calls of one Aragon Agent forward, in this order. Item 1.50 is a separate call of the same proposal, made directly by the Dual Governance executor. Items 2-4 are direct calls of Aragon Voting, outside the Dual Governance proposal: they take effect when the vote is enacted.
+
+## Dual Governance Proposal Descriptions
+
+<!-- DG_PROPOSAL_DESCRIPTIONS -->
+
+### Item 1
+
+```text
+Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; dismiss the manager of the MEV-Boost Relay Allowed List
+```
+
+<!-- DG_PROPOSAL_DESCRIPTIONS -->
+
+## Addresses
+
+Each address is a named constant in the vote files that use it: `VOTING` and `DUAL_GOVERNANCE` only in `Omnibus_2027_01_11_mainnet_gloas.sol`, those under "Used by the fork test only" only in `2027_01_11_mainnet_gloas.ts`, and all the others in both. The source of each address is the mainnet page of [docs.lido.fi deployed contracts](https://docs.lido.fi/deployed-contracts/). The `NEW_*` contracts are not listed there before the vote: their sources are the deployment artifacts linked below.
+
+### Governance and infrastructure
+
+| Constant                     | Address                                      | Source                          |
+| ---------------------------- | -------------------------------------------- | ------------------------------- |
+| `VOTING`                     | `0x2e59A20f205bB85a89C53f1936454680651E618e` | docs.lido.fi/deployed-contracts |
+| `DUAL_GOVERNANCE`            | `0xC1db28B3301331277e307FDCfF8DE28242A4486E` | docs.lido.fi/deployed-contracts |
+| `AGENT`                      | `0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c` | docs.lido.fi/deployed-contracts |
+| `TIME_CONSTRAINTS`           | `0x2a30F5aC03187674553024296bed35Aa49749DDa` | docs.lido.fi/deployed-contracts |
+| `LIDO_LOCATOR`               | `0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb` | docs.lido.fi/deployed-contracts |
+| `STAKING_ROUTER`             | `0xFdDf38947aFB03C621C71b06C9C70bce73f12999` | docs.lido.fi/deployed-contracts |
+| `WITHDRAWAL_VAULT`           | `0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f` | docs.lido.fi/deployed-contracts |
+| `ACCOUNTING_ORACLE`          | `0x852deD011285fe67063a08005c71a85690503Cee` | docs.lido.fi/deployed-contracts |
+| `VALIDATORS_EXIT_BUS_ORACLE` | `0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e` | docs.lido.fi/deployed-contracts |
+
+### Easy Track and MEV-Boost Relay Allowed List
+
+| Constant                          | Address                                      | Source                          |
+| --------------------------------- | -------------------------------------------- | ------------------------------- |
+| `EASY_TRACK`                      | `0xF0211b7660680B49De1A7E9f25C65660F0a13Fea` | docs.lido.fi/deployed-contracts |
+| `ADD_MEV_BOOST_RELAYS_FACTORY`    | `0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60` | docs.lido.fi/deployed-contracts |
+| `REMOVE_MEV_BOOST_RELAYS_FACTORY` | `0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306` | docs.lido.fi/deployed-contracts |
+| `EDIT_MEV_BOOST_RELAY_FACTORY`    | `0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535` | docs.lido.fi/deployed-contracts |
+| `RELAY_ALLOWED_LIST`              | `0xF95f069F9AD107938F6ba802a3da87892298610E` | docs.lido.fi/deployed-contracts |
+
+### Core contracts
+
+| Constant                                  | Address                                      | Source                                                                                                        |
+| ----------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `CIRCUIT_BREAKER`                         | `0x6019CB557978296BA3C08a7B73225C0975DFB2F7` | docs.lido.fi/deployed-contracts                                                                               |
+| `CIRCUIT_BREAKER_COMMITTEE`               | `0x8772E3a2D86B9347A2688f9bc1808A6d8917760C` | pauser of the old ConsolidationGateway, docs.lido.fi/deployed-contracts                                       |
+| `PREDEPOSIT_GUARANTEE`                    | `0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3` | docs.lido.fi/deployed-contracts                                                                               |
+| `TOP_UP_GATEWAY`                          | `0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374` | docs.lido.fi/deployed-contracts                                                                               |
+| `CONSOLIDATION_BUS`                       | `0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8` | docs.lido.fi/deployed-contracts                                                                               |
+| `OLD_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f` | the LidoLocator entry replaced by the vote, docs.lido.fi/deployed-contracts                                   |
+| `OLD_CONSOLIDATION_GATEWAY`               | `0x17be979344f2c2cC806229a532D92f8742C10462` | docs.lido.fi/deployed-contracts                                                                               |
+| `ORACLE_REPORT_SANITY_CHECKER`            | `0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9` | docs.lido.fi/deployed-contracts                                                                               |
+| `NEW_LIDO_LOCATOR_IMPLEMENTATION`         | `0x9bDF9DaDcB30F603a7AAbc9Da94B00E1274c69D1` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L642  |
+| `NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION` | `0x8F35bE9658D4c1cfa3DcA3FE5A1A4531E82d2bb7` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L783  |
+| `NEW_TOP_UP_GATEWAY_IMPLEMENTATION`       | `0xD306d1139ADd7f695C78472b9a6cefd9C09E6840` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L883  |
+| `NEW_CONSOLIDATION_BUS_IMPLEMENTATION`    | `0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L289  |
+| `NEW_WITHDRAWAL_VAULT_IMPLEMENTATION`     | `0xe5Ed3396671d895EE4885F221d86d58b4Bedb10E` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L1324 |
+| `NEW_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xAd928b8753B35357907C092f21d27aCC0709045E` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L1176 |
+| `NEW_CONSOLIDATION_GATEWAY`               | `0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L295  |
+
+### CSM
+
+| Constant           | Address                                      | Source                                                                                                                                          |
+| ------------------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CSM`              | `0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `CSM_FEE_ORACLE`   | `0x4D4074628678Bd302921c20573EEa1ed38DdF7FB` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `CSM_COMMITTEE`    | `0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f` | pauser of the old CSM Verifier and of the new CSM and CSM 0x02 Verifiers, docs.lido.fi/deployed-contracts                                       |
+| `OLD_CSM_VERIFIER` | `0xfce7aB839e55de77730716D05b3553e45ab3A5Ba` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `NEW_CSM_VERIFIER` | `0x8F54FaEEc3801c20Dc04ab8380E9dfd01f68c96F` | https://github.com/lidofinance/staking-modules/blob/cfbb5ee6c92bad9f23a85c4217e0f60d7c507bbe/artifacts/mainnet/csm/upgrade-v3-mainnet.json#L187 |
+
+### CSM 0x02
+
+| Constant               | Address                                      | Source                                                                                                                                         |
+| ---------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CSM0X02`              | `0x792Cd25e4aE3578375031FB55e048E163A804F7B` | docs.lido.fi/deployed-contracts                                                                                                                |
+| `CSM0X02_FEE_ORACLE`   | `0x0fB5EC09Cc975d8E1aF43063e51882798814f311` | docs.lido.fi/deployed-contracts                                                                                                                |
+| `OLD_CSM0X02_VERIFIER` | `0x69b4C32a43565e768794D41b4A265F86dE61b861` | docs.lido.fi/deployed-contracts                                                                                                                |
+| `NEW_CSM0X02_VERIFIER` | `0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54` | https://github.com/lidofinance/staking-modules/blob/cfbb5ee6c92bad9f23a85c4217e0f60d7c507bbe/artifacts/mainnet/csm0x02/deploy-mainnet.json#L96 |
+
+### Curated Module v2
+
+| Constant             | Address                                      | Source                                                                                                                                          |
+| -------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CM_V2`              | `0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `CM_V2_FEE_ORACLE`   | `0x8EeFCdbD984c30E472BcbF545783D051CB5114e5` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `OLD_CM_V2_VERIFIER` | `0x8c9C8c8C91D6de09D256264B33E7C54794feb033` | docs.lido.fi/deployed-contracts                                                                                                                 |
+| `CM_COMMITTEE`       | `0x2570e0b22AD904501dfB0d49575991ACB801dD91` | Curated Module committee, pauser of the old CM v2 Verifier, docs.lido.fi/deployed-contracts                                                     |
+| `NEW_CM_V2_VERIFIER` | `0x3eBBbab64306dea773d430A2934edeb1B353b203` | https://github.com/lidofinance/staking-modules/blob/cfbb5ee6c92bad9f23a85c4217e0f60d7c507bbe/artifacts/mainnet/curated/deploy-mainnet.json#L624 |
+
+### Used by the fork test only
+
+The addresses the fork test reads or impersonates; the vote does not call them.
+
+| Constant                         | Address                                      | Source                            |
+| -------------------------------- | -------------------------------------------- | --------------------------------- |
+| `EMERGENCY_PROTECTED_TIMELOCK`   | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | docs.lido.fi/deployed-contracts   |
+| `ADMIN_EXECUTOR`                 | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | docs.lido.fi/deployed-contracts   |
+| `RESEAL_MANAGER`                 | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | docs.lido.fi/deployed-contracts   |
+| `ORACLE_DAEMON_CONFIG`           | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | docs.lido.fi/deployed-contracts   |
+| `EASY_TRACK_EVM_SCRIPT_EXECUTOR` | `0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977` | docs.lido.fi/deployed-contracts   |
+| `RELAY_MAINTENANCE_COMMITTEE`    | `0x98be4a407Bff0c125e25fBE9Eb1165504349c37d` | docs.lido.fi/multisigs/committees |
+
+## Values
+
+| Constant                                                                       | Value                                           | Source                                                                                                                                                                        |
+| ------------------------------------------------------------------------------ | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MAINNET_GLOAS_SLOT` (test only)                                               | `16179200` (GLOAS_FORK_EPOCH 505600 \* 32)      | https://github.com/eth-clients/mainnet/blob/3a84741ff96881da10c59bc120a3636a3a6a5ecc/metadata/config.yaml#L62                                                                 |
+| `MAINNET_CAPELLA_SLOT` (test only)                                             | `6209536` (CAPELLA_FORK_EPOCH 194048 \* 32)     | https://github.com/eth-clients/mainnet/blob/3a84741ff96881da10c59bc120a3636a3a6a5ecc/metadata/config.yaml#L50                                                                 |
+| `SLOTS_PER_HISTORICAL_ROOT` (test only)                                        | `8192`                                          | https://github.com/ethereum/consensus-specs/blob/master/presets/mainnet/phase0.yaml#L42                                                                                       |
+| `VEBO_MAX_VALIDATORS_PER_REPORT`                                               | `500`                                           | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, https://github.com/lidofinance/lido-improvement-proposals/blob/b3d98d4142b5c2fa47dd3c1498ba348169a0e73f/LIPS/lip-43.md#L138 |
+| `ACCOUNTING_ORACLE_CONSENSUS_VERSION`                                          | `7` (previous `6`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+| `VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION`                                 | `6` (previous `5`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+| `FEE_ORACLE_CONSENSUS_VERSION`, CSM, CSM 0x02 and Curated Module v2 FeeOracles | `5` (previous `4`)                              | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+| `TIME_WINDOW_FROM`, `TIME_WINDOW_TO`                                           | `14 * 3600`, `23 * 3600` seconds of the UTC day | chosen for mainnet; the Hoodi vote has 06:00-23:00 UTC                                                                                                                        |
+| `SECOND_OPINION_ORACLE`                                                        | zero address                                    | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
+
+`setOracleReportLimits` receives this `LimitsList`, in the ABI order. The unchanged fields are the current mainnet values, read from `getOracleReportLimits()` of `ORACLE_REPORT_SANITY_CHECKER` at mainnet block 26677742; the three changed ones are marked and are the values of LIP-43 (https://github.com/lidofinance/lido-improvement-proposals/blob/b3d98d4142b5c2fa47dd3c1498ba348169a0e73f/LIPS/lip-43.md#L345-L347):
+
+| Field                                   | Value               |
+| --------------------------------------- | ------------------- |
+| `exitedEthAmountPerDayLimit`            | `411_975` (changed) |
+| `appearedEthAmountPerDayLimit`          | `57_600`            |
+| `annualBalanceIncreaseBPLimit`          | `1_000`             |
+| `simulatedShareRateDeviationBPLimit`    | `50`                |
+| `maxBalanceExitRequestedPerReportInEth` | `11_520` (changed)  |
+| `maxEffectiveBalanceWeightWCType01`     | `32`                |
+| `maxEffectiveBalanceWeightWCType02`     | `2_048`             |
+| `maxItemsPerExtraDataTransaction`       | `8`                 |
+| `maxNodeOperatorsPerExtraDataItem`      | `24`                |
+| `requestTimestampMargin`                | `7_680`             |
+| `maxPositiveTokenRebase`                | `750_000`           |
+| `maxCLBalanceDecreaseBP`                | `360`               |
+| `clBalanceOraclesErrorUpperBPLimit`     | `50`                |
+| `consolidationEthAmountPerDayLimit`     | `205_875` (changed) |
+| `exitedValidatorEthAmountLimit`         | `32`                |
+| `externalPendingBalanceCapEth`          | `300`               |
+
+Execute only when no oracle has a report in progress: for AccountingOracle, ValidatorsExitBusOracle and the three FeeOracles, the report of the latest reference slot is processed, including all AccountingOracle extra-data chunks. The daily window only checks time. Reference slots that fall inside or right before the window: ValidatorsExitBusOracle at 16:48:11 and 21:36:11 UTC every day, and the Curated Module v2 FeeOracle at 13:29:47 UTC on 2027-01-25.
+
+## Interfaces and ABIs
+
+This vote adds no interface and no ABI; it uses the ones already in the repository.
+
+- `IWithdrawalsManagerProxy` (item 1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`.
+- Reads of the fork test: `AccessControlEnumerable`, `IPausable`, `ConsolidationGateway`, `ConsolidationGatewayGloas`, `ConsolidationBus`, `WithdrawalVault`. The getters of the redeployed and replaced contracts that the fork test reads (`GLOAS_SLOT`, `WITHDRAWAL_CREDENTIALS` and the constructor values it compares between old and new) are declared in the test itself.
+- Event ABI of the base oracle event helper (`src/omnibuses/expected-events/base-oracle.ts`): `BaseOracle`.
+- Reads of the acceptance suites: `TopUpGatewayGloas`, `ConsolidationGatewayGloas`.

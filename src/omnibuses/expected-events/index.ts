@@ -8,6 +8,7 @@ import easyTrack from "./easy-track";
 import finance from "./finance";
 import hashConsensus from "./hash-consensus";
 import kernel from "./kernel";
+import mevBoostRelayAllowedList from "./mev-boost-relay-allowed-list";
 import nodeOperators from "./node-operators";
 import oracleReportSanityChecker from "./oracle-report-sanity-checker";
 import proxy from "./proxy";
@@ -28,6 +29,7 @@ export const expectedEvents = {
   finance,
   hashConsensus,
   kernel,
+  mevBoostRelayAllowedList,
   nodeOperators,
   oracleReportSanityChecker,
   proxy,

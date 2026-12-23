@@ -132,7 +132,8 @@ jobs:
     timeout-minutes: 60
     env:
       ETH_MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
-      EXAMPLE_FORK_BLOCK: "26551969"
+      # --after executes the vote at the block's time of day, and the vote allows execution only at 14:00-23:00 UTC: pick a block mined at 14:00-22:30
+      EXAMPLE_FORK_BLOCK: "26693700"
 
     steps:
       - name: Checkout depot repository
@@ -150,5 +151,5 @@ jobs:
         working-directory: depot
 
       - name: Run tiny example
-        run: npx hardhat omnibus:test _example_tiny_omnibus --fork-block "$EXAMPLE_FORK_BLOCK"
+        run: npx hardhat omnibus:test _example_tiny_omnibus --fork-block "$EXAMPLE_FORK_BLOCK" --after 2027_01_11_mainnet_gloas
         working-directory: depot
