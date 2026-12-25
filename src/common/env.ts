@@ -31,7 +31,9 @@ export const GIT_SHA_SCRIPTS = () => process.env.GIT_SHA_SCRIPTS || "";
 // DG regressions are pinned to the merge of DG #369 (SR3-compatible regression helpers)
 export const GIT_SHA_DG = () => process.env.GIT_SHA_DG || "cc407b472199585b21d33b14c6b3067a6b62de96";
 export const GIT_SHA_CORE = () => process.env.GIT_SHA_CORE || "";
-export const GIT_SHA_STAKING_MODULES = () => process.env.GIT_SHA_STAKING_MODULES || "";
+// pinned before staking-modules #960: its mainnet artifacts expect the Gloas vote to be executed
+export const GIT_SHA_STAKING_MODULES = () =>
+  process.env.GIT_SHA_STAKING_MODULES || "dabbc41173d724c892df5c944161bbaf3d4c349c";
 export const GIT_SHA_STONKS = () => process.env.GIT_SHA_STONKS || "";
 
 // pinned by digest: the node receives the real RPC URL and serves the fork state
