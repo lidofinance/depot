@@ -2,7 +2,7 @@ import { buildRepo, RepositorySuite, runTestsFromRepo } from "@/src/docker";
 import * as env from "@/src/common/env";
 import Docker from "dockerode";
 import type { ContainerCreateOptions } from "dockerode";
-import type { NetworkName } from "@/src/network";
+import type { DevRpcClient, NetworkName } from "@/src/network";
 
 /**
  * Networks each repo's own CI runs its regressions on;
@@ -28,7 +28,7 @@ function getDockerLocalRpcUrl() {
   return `http://host.docker.internal:${env.ETH_LOCAL_RPC_PORT()}`;
 }
 
-const runCoreTests = async (network: NetworkName) => {
+const runCoreTests = async (client: DevRpcClient) => {
   const repo = "core";
 
   const cmd = ["yarn", "test:integration"];
@@ -36,7 +36,7 @@ const runCoreTests = async (network: NetworkName) => {
   const config: Docker.ContainerCreateOptions = {
     Env: [
       `RPC_URL=${getDockerLocalRpcUrl()}`,
-      `NETWORK=${network}`,
+      `NETWORK=${client.getNetworkName()}`,
       // as core `.github/workflows/tests-integration-mainnet.yml`
       "NODE_OPTIONS=--max_old_space_size=10240",
     ],
@@ -46,7 +46,7 @@ const runCoreTests = async (network: NetworkName) => {
   await runTestsFromRepo(repo, imageTag, cmd, config);
 };
 
-const runScriptsTests = async () => {
+const runScriptsTests = async (client: DevRpcClient) => {
   const repo = "scripts";
 
   // vote, acceptance and snapshot tests live in depot, the regression suite stays in scripts
@@ -60,6 +60,7 @@ const runScriptsTests = async () => {
       ...(etherscanToken ? [`ETHERSCAN_TOKEN=${etherscanToken}`] : []),
       `MAX_GET_LOGS_RANGE=4999`,
       `ETH_RPC_URL=${getDockerLocalRpcUrl()}`,
+      `DEPOT_FORK_BLOCK=${await client.getBlockNumber()}`,
     ],
   };
 
@@ -70,8 +71,8 @@ const runScriptsTests = async () => {
 const runDgTests = async () => {
   const repo = "dual-governance";
 
-  // `--load-accounts` collects stETH/wstETH holders first, as DG `.github/workflows/pull-request.yml` does
-  const cmd = ["npm", "run", "test:regressions", "--", "--load-accounts"];
+  // no `--load-accounts`: Blockscout blocks scripted requests, the holders committed in DG are used
+  const cmd = ["npm", "run", "test:regressions"];
 
   const config: Docker.ContainerCreateOptions = {
     Env: [`MAINNET_RPC_URL=${getDockerLocalRpcUrl()}`, "DEPLOY_ARTIFACT_FILE_NAME=deploy-artifact-mainnet.toml"],
@@ -90,8 +91,9 @@ const STAKING_MODULES_DEPLOYMENTS: Partial<Record<NetworkName, string[]>> = {
   ],
 };
 
-const runStakingModulesTests = async (network: NetworkName) => {
+const runStakingModulesTests = async (client: DevRpcClient) => {
   const repo = "staking-modules";
+  const network = client.getNetworkName();
   const cmd = ["just", "test-integration"];
   const imageTag = await buildRepo(repo, REPO_BRANCHES[repo]());
   const deployments = STAKING_MODULES_DEPLOYMENTS[network] ?? [];
@@ -130,7 +132,7 @@ const runStonksTests = async () => {
   await runTestsFromRepo(repo, imageTag, cmd, config);
 };
 
-const REPO_TEST_RUNNERS: Record<RepositorySuite, (network: NetworkName) => Promise<void>> = {
+const REPO_TEST_RUNNERS: Record<RepositorySuite, (client: DevRpcClient) => Promise<void>> = {
   core: runCoreTests,
   "dual-governance": runDgTests,
   scripts: runScriptsTests,
@@ -138,6 +140,6 @@ const REPO_TEST_RUNNERS: Record<RepositorySuite, (network: NetworkName) => Promi
   stonks: runStonksTests,
 };
 
-export async function runRepoTests(repo: RepositorySuite, network: NetworkName) {
-  await REPO_TEST_RUNNERS[repo](network);
+export async function runRepoTests(repo: RepositorySuite, client: DevRpcClient) {
+  await REPO_TEST_RUNNERS[repo](client);
 }

@@ -9,6 +9,10 @@ export const ETH_LOCAL_RPC_BIND_IP = () => getOptionalEnvVar("ETH_LOCAL_RPC_BIND
 
 export const ETH_MAINNET_RPC_URL = () => getRequiredEnvVar("ETH_MAINNET_RPC_URL");
 export const ETH_HOODI_RPC_URL = () => getRequiredEnvVar("ETH_HOODI_RPC_URL");
+// L2 RPCs are optional: a vote check that needs one reports that it did not run when it is unset
+export const BNB_RPC_URL = () => getOptionalEnvVar("BNB_RPC_URL");
+// Pin the L2 fork of a vote check. Unset, the fork starts at the latest block.
+export const BNB_FORK_BLOCK = () => getOptionalEnvVar("BNB_FORK_BLOCK");
 
 export const ETHERSCAN_TOKEN = () => process.env.ETHERSCAN_TOKEN;
 
@@ -27,7 +31,9 @@ export const GIT_SHA_SCRIPTS = () => process.env.GIT_SHA_SCRIPTS || "";
 // DG regressions are pinned to the merge of DG #369 (SR3-compatible regression helpers)
 export const GIT_SHA_DG = () => process.env.GIT_SHA_DG || "cc407b472199585b21d33b14c6b3067a6b62de96";
 export const GIT_SHA_CORE = () => process.env.GIT_SHA_CORE || "";
-export const GIT_SHA_STAKING_MODULES = () => process.env.GIT_SHA_STAKING_MODULES || "";
+// pinned before staking-modules #960: its mainnet artifacts expect the Gloas vote to be executed
+export const GIT_SHA_STAKING_MODULES = () =>
+  process.env.GIT_SHA_STAKING_MODULES || "dabbc41173d724c892df5c944161bbaf3d4c349c";
 export const GIT_SHA_STONKS = () => process.env.GIT_SHA_STONKS || "";
 
 // pinned by digest: the node receives the real RPC URL and serves the fork state
