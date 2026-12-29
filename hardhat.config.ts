@@ -41,6 +41,23 @@ const config: HardhatUserConfig = {
     },
   },
   networks: {},
+  // BNB forks need the hardfork history to select the EVM rules active at the requested block.
+  chainDescriptors: {
+    // The Ethereum hardforks in BSCChainConfig of bnb-chain/bsc, params/config.go. BNB Smart Chain did not
+    // have the Merge; its own hardforks (Kepler, Haber, Pascal, ...) do not change which of these rules apply.
+    56: {
+      name: "BNB Smart Chain",
+      hardforkHistory: {
+        muirGlacier: { blockNumber: 0 },
+        berlin: { blockNumber: 31302048 },
+        london: { blockNumber: 31302048 },
+        shanghai: { timestamp: 1705996800 }, // 2024-01-23
+        cancun: { timestamp: 1718863500 }, // 2024-06-20
+        prague: { timestamp: 1742436600 }, // 2025-03-20
+        osaka: { timestamp: 1777343400 }, // 2026-04-28
+      },
+    },
+  },
 };
 
 export default config;

@@ -39,7 +39,7 @@ Follow the section above inside Ubuntu, then:
 git submodule update --init
 nvm install
 npm ci
-cp .env.example .env # set ETH_MAINNET_RPC_URL (archive node), ETH_HOODI_RPC_URL for Hoodi
+cp .env.example .env # set ETH_MAINNET_RPC_URL (archive node), ETH_HOODI_RPC_URL for Hoodi, BNB_RPC_URL for votes with BNB checks
 ```
 
 ### Verify the installation

@@ -96,19 +96,21 @@ Read balances and shares before the payment. Determine `shares` using `getShares
 
 [PermissionsCalls](../../../contracts/libraries/Permissions.sol) supports both `VoteCallsBuilder` and `ForwardedCallsBuilder`, with identical arguments after the receiver. Choose Voting or Agent authority; there is no direct `ProposalCallsBuilder` domain overload.
 
-| Call helper                                                | Domain event helper and input                                             |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `createPermission(title, acl, entity, app, role, manager)` | `ev.accessControl.permissionCreated(acl, { entity, app, role, manager })` |
-| `grantPermission(title, acl, entity, app, role)`           | `ev.accessControl.permissionGranted(acl, { entity, app, role })`          |
-| `grantPermissionP(title, acl, entity, app, role, params)`  | `ev.accessControl.permissionGranted(acl, { entity, app, role, params })`  |
-| `revokePermission(title, acl, entity, app, role)`          | `ev.accessControl.permissionRevoked(acl, { entity, app, role })`          |
-| `setPermissionManager(title, acl, manager, app, role)`     | `ev.accessControl.permissionManagerSet(acl, { app, role, manager })`      |
-| `grantRole(title, target, role, account)`                  | `ev.accessControl.roleGranted(target, { role, to: account, sender })`     |
-| `revokeRole(title, target, role, account)`                 | `ev.accessControl.roleRevoked(target, { role, from: account, sender })`   |
+| Call helper                                                | Domain event helper and input                                             | Bound state check                                                                                                                                                                                                    |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createPermission(title, acl, entity, app, role, manager)` | `ev.accessControl.permissionCreated(acl, { entity, app, role, manager })` | `checks.accessControl.checkAragonPermissionGranted`; manager: read `getPermissionManager`                                                                                                                            |
+| `grantPermission(title, acl, entity, app, role)`           | `ev.accessControl.permissionGranted(acl, { entity, app, role })`          | `checks.accessControl.checkAragonPermissionGranted`                                                                                                                                                                  |
+| `grantPermissionP(title, acl, entity, app, role, params)`  | `ev.accessControl.permissionGranted(acl, { entity, app, role, params })`  | `checks.accessControl.checkAragonPermissionParams`, plus `checks.accessControl.checkAragonPermissionGranted` with allowed `args` and `checks.accessControl.checkAragonPermissionNotGranted` with disallowed `args`   |
+| `revokePermission(title, acl, entity, app, role)`          | `ev.accessControl.permissionRevoked(acl, { entity, app, role })`          | `checks.accessControl.checkAragonPermissionNotGranted`; if the grant had params, pass `args` that satisfied them and assert `checks.accessControl.checkAragonPermissionGranted` with the same `args` before the vote |
+| `setPermissionManager(title, acl, manager, app, role)`     | `ev.accessControl.permissionManagerSet(acl, { app, role, manager })`      | none; read `getPermissionManager`                                                                                                                                                                                    |
+| `grantRole(title, target, role, account)`                  | `ev.accessControl.roleGranted(target, { role, to: account, sender })`     | `checks.accessControl.checkOzRoleGranted`                                                                                                                                                                            |
+| `revokeRole(title, target, role, account)`                 | `ev.accessControl.roleRevoked(target, { role, from: account, sender })`   | `checks.accessControl.checkOzRoleNotGranted`                                                                                                                                                                         |
 
 TS `acl` and OZ `target` are contract handles; entity/app/manager are addresses. `setPermissionManager` takes manager before app in Solidity. OZ `sender` is the actual caller (Voting or Agent); unchanged membership may emit no role event. Establish the before-state before expecting a grant/revoke event.
 
-For Aragon ACL, `createPermission` checks permission and manager events, while nonempty parameterized grants also require `SetPermissionParams`. Use bound `checks.accessControl` to verify roles, managers and stored parameters. A relevant allowed/denied protected call checks the meaning of a grant beyond its storage/events.
+For Aragon ACL, `createPermission` checks permission and manager events, while nonempty parameterized grants also require `SetPermissionParams`. Use bound `checks.accessControl` to verify roles and stored parameters; read the manager with `getPermissionManager`. A relevant allowed/denied protected call checks the meaning of a grant beyond its storage/events.
+
+The OZ role checks take `{ contracts: { accessControl }, role, account }`, where `accessControl` is the target as an `AccessControl_ABI` handle. They assert one account. When the role must have no holders at all and the target contract is enumerable, read `getRoleMemberCount` through the target's own ABI handle; `AccessControl_ABI` does not have it. Decide enumerability from the contract, not from its `abi/` module, which may be stale. Otherwise check the known holders one by one; that does not prove the role is empty.
 
 ### ACL parameter encoding
 

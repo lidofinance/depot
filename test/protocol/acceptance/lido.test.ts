@@ -23,7 +23,9 @@ const configurations = {
     withdrawalQueue: "0x889edC2eDab5f40e902b864aD4d7AdE8E412F9B1",
     burner: "0xE76c52750019b80B43E36DF30bf4060EB73F573a",
     nodeOperatorsRegistry: "0x55032650b14df07b85bF18A3a3eC8E0Af2e028d5",
-    reserveTarget: parseEther("512"),
+    // DepositsReserveTargetSet at mainnet block 26605721
+    // https://etherscan.io/tx/0xcd3870950253adc17b322b334a12b2cb88f19c11c8dc8b9c32c68785563eee7a
+    reserveTarget: parseEther("1024"),
     maxStakeLimit: parseEther("150000"),
   },
   hoodi: {

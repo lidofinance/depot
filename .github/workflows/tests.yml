@@ -65,6 +65,8 @@ jobs:
     env:
       ETH_MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
       ETH_HOODI_RPC_URL: ${{ secrets.HOODI_RPC_URL }}
+      # Optional L2 checks report NOT CHECKED and still exit 0 when their RPC is unset.
+      BNB_RPC_URL: ${{ secrets.BNB_RPC_URL }}
 
     steps:
       - name: Checkout depot repository
@@ -132,7 +134,7 @@ jobs:
     timeout-minutes: 60
     env:
       ETH_MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
-      EXAMPLE_FORK_BLOCK: "26551969"
+      EXAMPLE_FORK_BLOCK: "26735942"
 
     steps:
       - name: Checkout depot repository
