@@ -3,6 +3,7 @@ import agent from "./agent";
 import allowedRecipients from "./allowed-recipients";
 import baseOracle from "./base-oracle";
 import circuitBreaker from "./circuit-breaker";
+import consolidationGateway from "./consolidation-gateway";
 import dualGovernance from "./dual-governance";
 import easyTrack from "./easy-track";
 import finance from "./finance";
@@ -24,6 +25,7 @@ export const expectedEvents = {
   allowedRecipients,
   baseOracle,
   circuitBreaker,
+  consolidationGateway,
   dualGovernance,
   easyTrack,
   finance,

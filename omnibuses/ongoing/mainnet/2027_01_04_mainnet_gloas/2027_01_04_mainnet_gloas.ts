@@ -39,7 +39,7 @@ import { contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { expectedEvents as ev, Omnibus } from "@/src/omnibuses";
 import { ProposalStatus } from "@/src/omnibuses/dual-governance";
-import { isRevertedWith, solidityError } from "@/test/protocol/helpers/reverts";
+import { customError, isRevertedWith, solidityError } from "@/test/protocol/helpers/reverts";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
@@ -52,12 +52,26 @@ const NEW_LIDO_LOCATOR_IMPLEMENTATION = "0x9bDF9DaDcB30F603a7AAbc9Da94B00E1274c6
 const NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION = "0x8F35bE9658D4c1cfa3DcA3FE5A1A4531E82d2bb7";
 const NEW_TOP_UP_GATEWAY_IMPLEMENTATION = "0xD306d1139ADd7f695C78472b9a6cefd9C09E6840";
 const NEW_CONSOLIDATION_BUS_IMPLEMENTATION = "0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F";
-const NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = "0xe5Ed3396671d895EE4885F221d86d58b4Bedb10E";
+const NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = "0x0000000000000000000000000000000000000000"; // TODO: not deployed on mainnet yet
 const NEW_VALIDATOR_EXIT_DELAY_VERIFIER = "0xAd928b8753B35357907C092f21d27aCC0709045E";
 const NEW_CONSOLIDATION_GATEWAY = "0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba";
 const NEW_CSM_VERIFIER = "0x8F54FaEEc3801c20Dc04ab8380E9dfd01f68c96F";
 const NEW_CSM0X02_VERIFIER = "0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54";
 const NEW_CM_V2_VERIFIER = "0x3eBBbab64306dea773d430A2934edeb1B353b203";
+
+// TODO: not deployed on mainnet yet
+const PQ_REQUEST_GATEWAY = "0x0000000000000000000000000000000000000000";
+const CSM_PQ_REGISTRATION_ADAPTER = "0x0000000000000000000000000000000000000000";
+const CSM0X02_PQ_REGISTRATION_ADAPTER = "0x0000000000000000000000000000000000000000";
+const CM_V2_PQ_REGISTRATION_ADAPTER = "0x0000000000000000000000000000000000000000";
+const CM_V2_PQ_CONSOLIDATION_ADAPTER = "0x0000000000000000000000000000000000000000";
+const PQ_PAUSABLES = [
+  ["PQRequestGateway", PQ_REQUEST_GATEWAY],
+  ["CSM PQRegistrationAdapter", CSM_PQ_REGISTRATION_ADAPTER],
+  ["CSM 0x02 PQRegistrationAdapter", CSM0X02_PQ_REGISTRATION_ADAPTER],
+  ["CM v2 PQRegistrationAdapter", CM_V2_PQ_REGISTRATION_ADAPTER],
+  ["CM v2 PQConsolidationAdapter", CM_V2_PQ_CONSOLIDATION_ADAPTER],
+] as const;
 
 const LIDO_LOCATOR = "0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb";
 const STAKING_ROUTER = "0xFdDf38947aFB03C621C71b06C9C70bce73f12999";
@@ -70,6 +84,7 @@ const RESEAL_MANAGER = "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24";
 const PREDEPOSIT_GUARANTEE = "0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3";
 const TOP_UP_GATEWAY = "0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374";
 const CONSOLIDATION_BUS = "0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8";
+const CONSOLIDATION_MIGRATOR = "0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7";
 const OLD_VALIDATOR_EXIT_DELAY_VERIFIER = "0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f";
 const OLD_CONSOLIDATION_GATEWAY = "0x17be979344f2c2cC806229a532D92f8742C10462";
 const ORACLE_REPORT_SANITY_CHECKER = "0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9";
@@ -113,6 +128,8 @@ const REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE = keccak256(toHex("REPORT_REGULAR
 const MANAGE_CONSENSUS_VERSION_ROLE = keccak256(toHex("MANAGE_CONSENSUS_VERSION_ROLE"));
 const EXIT_REQUEST_LIMIT_MANAGER_ROLE = keccak256(toHex("EXIT_REQUEST_LIMIT_MANAGER_ROLE"));
 const ALL_LIMITS_MANAGER_ROLE = keccak256(toHex("ALL_LIMITS_MANAGER_ROLE"));
+const ALLOW_PAIR_ROLE = keccak256(toHex("ALLOW_PAIR_ROLE"));
+const CONSOLIDATION_LIMIT_MANAGER_ROLE = keccak256(toHex("CONSOLIDATION_LIMIT_MANAGER_ROLE"));
 
 const ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7n;
 const VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION = 6n;
@@ -131,6 +148,16 @@ const TOO_MANY_EXIT_REQUESTS_REVERT = encodeErrorResult({
   args: [BigInt(EXIT_REQUESTS_OVER_LIMIT), BigInt(EXIT_REQUESTS_AT_LIMIT)],
 });
 
+const CONSOLIDATION_MAX_REQUESTS_LIMIT = 5_800n;
+const CONSOLIDATION_REQUESTS_PER_FRAME = 2n;
+const CONSOLIDATION_FRAME_DURATION_IN_SEC = 30n;
+
+const WITHDRAWAL_VAULT_VERSION = 4n;
+// Lengths of the PQ material and of the proof of possession in a registration request
+const PQ_DATA_LENGTH = 80;
+const PQ_SIGNATURE_LENGTH = 2264;
+const EXAMPLE_PQ_REGISTRATION_REQUEST = "0x000000000000000000000000000000000000dEaD";
+
 const MAINNET_GLOAS_SLOT = 16_179_200n;
 const MAINNET_CAPELLA_SLOT = 6_209_536n;
 const SLOTS_PER_HISTORICAL_ROOT = 8192n;
@@ -144,6 +171,18 @@ const EXECUTION_DAY_TIME_MAX_DRIFT = 60;
 const DAY_SECONDS = 86_400;
 
 const SENDER_NOT_PAUSER_REVERT = encodeErrorResult({ abi: CircuitBreaker_ABI, errorName: "SenderNotPauser" });
+const PQ_REGISTRATION_REQUEST_NOT_SET_REVERT = encodeErrorResult({
+  abi: WithdrawalVault_ABI,
+  errorName: "PQRegistrationRequestNotSet",
+});
+const NOT_PQ_REGISTRATION_REQUEST_SETTER_REVERT = encodeErrorResult({
+  abi: WithdrawalVault_ABI,
+  errorName: "NotPQRegistrationRequestSetter",
+});
+const COMMITTEE_CANNOT_ALLOW_PAIR_REVERT = customError("AccessControlUnauthorizedAccount(address,bytes32)", [
+  CM_COMMITTEE,
+  ALLOW_PAIR_ROLE,
+]);
 const VALUE_DOESNT_EXIST_REVERT = encodeErrorResult({
   abi: OracleDaemonConfig_ABI,
   errorName: "ValueDoesntExist",
@@ -200,8 +239,21 @@ const gloasAbi = parseAbi([
   "function SHARD_COMMITTEE_PERIOD_IN_SECONDS() view returns (uint32)",
 ]);
 
+const consolidationMigratorAbi = parseAbi([
+  "function allowPair(uint256 sourceOperatorId, uint256 targetOperatorId, address submitter)",
+]);
+
+const pqAdapterAbi = parseAbi([
+  "function registerPQMaterial(uint256 nodeOperatorId, (uint256 keyIndex, bytes pqData, bytes signature)[] registrations)",
+  "function registerPQConsolidations((uint256 sourceNodeOperatorId, uint256 sourceKeyIndex, uint256 targetNodeOperatorId, uint256 targetKeyIndex)[] pqConsolidations)",
+]);
+const nodeOperatorsAbi = parseAbi([
+  "function getNodeOperatorOwner(uint256 nodeOperatorId) view returns (address)",
+  "function getNodeOperatorSummary(uint256 nodeOperatorId) view returns (uint256 targetLimitMode, uint256 targetValidatorsCount, uint256 stuckValidatorsCount, uint256 refundedValidatorsCount, uint256 stuckPenaltyEndTimestamp, uint256 totalExitedValidators, uint256 totalDepositedValidators, uint256 depositableValidatorsCount)",
+]);
+
 const ITEM_TITLE =
-  "Submit the Gloas upgrade and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
+  "Submit the Gloas upgrade, the PQ material registration, the consolidation changes and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
 
 const contracts = {
   easyTrack: contract(EasyTrack_ABI, EASY_TRACK, "EasyTrack"),
@@ -228,6 +280,7 @@ const contracts = {
   csmFeeOracle: contract(CSFeeOracle_ABI, CSM_FEE_ORACLE, "CSMFeeOracle"),
   csm0x02FeeOracle: contract(CSFeeOracle_ABI, CSM0X02_FEE_ORACLE, "CSM0x02FeeOracle"),
   cmV2FeeOracle: contract(CSFeeOracle_ABI, CM_V2_FEE_ORACLE, "CuratedModuleV2FeeOracle"),
+  consolidationMigrator: contract(AccessControl_ABI, CONSOLIDATION_MIGRATOR, "ConsolidationMigrator"),
   csm: contract(AccessControl_ABI, CSM, "CSM"),
   csm0x02: contract(AccessControl_ABI, CSM0X02, "CSM0x02"),
   cmV2: contract(AccessControl_ABI, CM_V2, "CuratedModuleV2"),
@@ -347,25 +400,84 @@ async function checkCommitteePausesOnlyNewPausable(
     oldPausable,
     newPausable,
     committee,
-  }: { name: string } & Record<"oldPausable" | "newPausable" | "committee", Address>,
+  }: { name: string; oldPausable?: Address } & Record<"newPausable" | "committee", Address>,
 ) {
   await client.withSnapshot(async () => {
     await client.impersonate(committee, 10n ** 18n);
     try {
-      await rejects(
-        client.simulate(contracts.circuitBreaker, "pause", [oldPausable], { from: committee }),
-        (error: unknown) => isRevertedWith(error, SENDER_NOT_PAUSER_REVERT),
-        `${name}: the old pausable is still pausable by its committee`,
-      );
+      if (oldPausable) {
+        await rejects(
+          client.simulate(contracts.circuitBreaker, "pause", [oldPausable], { from: committee }),
+          (error: unknown) => isRevertedWith(error, SENDER_NOT_PAUSER_REVERT),
+          `${name}: the old pausable is still pausable by its committee`,
+        );
+      }
 
       assert.isFalse(await isPaused(client, newPausable), `New ${name} is paused`);
       await client.write(contracts.circuitBreaker, "pause", [newPausable], { from: committee });
       assert.isTrue(await isPaused(client, newPausable), `New ${name} is not paused by CircuitBreaker`);
-      assert.isFalse(await isPaused(client, oldPausable), `Old ${name} is paused`);
+      if (oldPausable) {
+        assert.isFalse(await isPaused(client, oldPausable), `Old ${name} is paused`);
+      }
     } finally {
       await client.stopImpersonating(committee);
     }
   });
+}
+
+async function simulateCommitteeAllowPair(client: DevRpcClient) {
+  return client.simulate(
+    contract(consolidationMigratorAbi, CONSOLIDATION_MIGRATOR),
+    "allowPair",
+    [1n, 1n, CM_COMMITTEE],
+    { from: CM_COMMITTEE },
+  );
+}
+
+// Every request passes the adapter, the gateway and WithdrawalVault, and stops at the registration contract that is not set yet
+async function checkPQRequestsReachVault(client: DevRpcClient) {
+  const pqData = toHex(1, { size: PQ_DATA_LENGTH });
+  const signature = toHex(1, { size: PQ_SIGNATURE_LENGTH });
+  const nodeOperatorId = 0n;
+  for (const [module, adapter] of [
+    [CSM, CSM_PQ_REGISTRATION_ADAPTER],
+    [CSM0X02, CSM0X02_PQ_REGISTRATION_ADAPTER],
+    [CM_V2, CM_V2_PQ_REGISTRATION_ADAPTER],
+  ] as const) {
+    const nodeOperators = contract(nodeOperatorsAbi, module);
+    const totalDepositedValidators = (await client.read(nodeOperators, "getNodeOperatorSummary", [nodeOperatorId]))[6];
+    assert.isTrue(totalDepositedValidators > 1n, `Node operator ${nodeOperatorId} of ${module} has no deposited keys`);
+    const owner = await client.read(nodeOperators, "getNodeOperatorOwner", [nodeOperatorId]);
+    await rejects(
+      client.simulate(
+        contract(pqAdapterAbi, adapter),
+        "registerPQMaterial",
+        [nodeOperatorId, [{ keyIndex: 0n, pqData, signature }]],
+        { from: owner },
+      ),
+      (error: unknown) => isRevertedWith(error, PQ_REGISTRATION_REQUEST_NOT_SET_REVERT),
+      `registerPQMaterial of ${adapter}`,
+    );
+  }
+  await rejects(
+    client.simulate(
+      contract(pqAdapterAbi, CM_V2_PQ_CONSOLIDATION_ADAPTER),
+      "registerPQConsolidations",
+      [
+        [
+          {
+            sourceNodeOperatorId: nodeOperatorId,
+            sourceKeyIndex: 0n,
+            targetNodeOperatorId: nodeOperatorId,
+            targetKeyIndex: 1n,
+          },
+        ],
+      ],
+      { from: CM_COMMITTEE },
+    ),
+    (error: unknown) => isRevertedWith(error, PQ_REGISTRATION_REQUEST_NOT_SET_REVERT),
+    `registerPQConsolidations of ${CM_V2_PQ_CONSOLIDATION_ADAPTER}`,
+  );
 }
 
 function encodeRelays(uri: string) {
@@ -553,6 +665,11 @@ export default Omnibus.create({
     await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
     await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, RESUME_ROLE, [RESEAL_MANAGER]);
     await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, ADD_CONSOLIDATION_REQUEST_ROLE, [CONSOLIDATION_BUS]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, CONSOLIDATION_LIMIT_MANAGER_ROLE, []);
+    await checkRoleMembers(client, CONSOLIDATION_MIGRATOR, ALLOW_PAIR_ROLE, [EASY_TRACK_EVM_SCRIPT_EXECUTOR]);
+    await rejects(simulateCommitteeAllowPair(client), (error: unknown) =>
+      isRevertedWith(error, COMMITTEE_CANNOT_ALLOW_PAIR_REVERT),
+    );
     assert.isFalse(await isPaused(client, OLD_CONSOLIDATION_GATEWAY), "Old ConsolidationGateway is paused");
     assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
     assert.equal(await getPauser(client, NEW_CONSOLIDATION_GATEWAY), ZERO_ADDRESS);
@@ -561,6 +678,27 @@ export default Omnibus.create({
       await client.read(contract(WithdrawalVault_ABI, NEW_WITHDRAWAL_VAULT_IMPLEMENTATION), "CONSOLIDATION_GATEWAY"),
       NEW_CONSOLIDATION_GATEWAY,
     );
+    assert.equal(await client.read(contracts.withdrawalVault, "getContractVersion"), WITHDRAWAL_VAULT_VERSION - 1n);
+    const newWithdrawalVault = contract(WithdrawalVault_ABI, NEW_WITHDRAWAL_VAULT_IMPLEMENTATION);
+    for (const getter of [
+      "LIDO",
+      "TREASURY",
+      "TRIGGERABLE_WITHDRAWALS_GATEWAY",
+      "WITHDRAWAL_REQUEST",
+      "CONSOLIDATION_REQUEST",
+    ] as const) {
+      assert.equal(
+        await client.read(newWithdrawalVault, getter),
+        await client.read(contracts.withdrawalVault, getter),
+        `${getter} of ${NEW_WITHDRAWAL_VAULT_IMPLEMENTATION}`,
+      );
+    }
+    assert.equal(await client.read(newWithdrawalVault, "PQ_REQUEST_GATEWAY"), PQ_REQUEST_GATEWAY);
+    assert.equal(await client.read(newWithdrawalVault, "PQ_REGISTRATION_REQUEST_SETTER"), CM_COMMITTEE);
+    for (const [name, pausable] of PQ_PAUSABLES) {
+      assert.isFalse(await isPaused(client, pausable), `${name} is paused`);
+      assert.equal(await getPauser(client, pausable), ZERO_ADDRESS, `Pauser of ${name}`);
+    }
 
     assert.equal(
       await client.read(contract(PredepositGuarantee_ABI, NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION), "DEPOSIT_DOMAIN"),
@@ -721,7 +859,10 @@ export default Omnibus.create({
       // 1.4
       ev.proxy.upgraded(contracts.consolidationBusProxy, { implementation: NEW_CONSOLIDATION_BUS_IMPLEMENTATION }),
       // 1.5
-      ev.proxy.upgraded(contracts.withdrawalVaultProxy, { implementation: NEW_WITHDRAWAL_VAULT_IMPLEMENTATION }),
+      [
+        ...ev.proxy.upgraded(contracts.withdrawalVaultProxy, { implementation: NEW_WITHDRAWAL_VAULT_IMPLEMENTATION }),
+        ...ev.proxy.contractVersionSet(contracts.withdrawalVault, { version: WITHDRAWAL_VAULT_VERSION }),
+      ],
       // 1.6
       ev.accessControl.roleRevoked(stakingRouter, {
         role: REPORT_VALIDATOR_EXITING_STATUS_ROLE,
@@ -950,23 +1091,67 @@ export default Omnibus.create({
       // 1.49
       ev.mevBoostRelayAllowedList.managerChanged(relayAllowedList, { newManager: ZERO_ADDRESS }),
     ]);
-    // 1.50
+    proposal.call(1, [
+      // 1.50-1.54
+      ...PQ_PAUSABLES.map(([, pausable]) => [
+        ...ev.circuitBreaker.pauserSet(circuitBreaker, {
+          pausable,
+          previousPauser: ZERO_ADDRESS,
+          newPauser: CIRCUIT_BREAKER_COMMITTEE,
+        }),
+        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CIRCUIT_BREAKER_COMMITTEE }),
+      ]),
+      // 1.55
+      ev.accessControl.roleGranted(contracts.consolidationMigrator, {
+        role: ALLOW_PAIR_ROLE,
+        to: CM_COMMITTEE,
+        sender: AGENT,
+      }),
+      // 1.56
+      ev.accessControl.roleGranted(newConsolidationGateway, {
+        role: CONSOLIDATION_LIMIT_MANAGER_ROLE,
+        to: AGENT,
+        sender: AGENT,
+      }),
+      // 1.57
+      ev.consolidationGateway.requestLimitSet(newConsolidationGateway, {
+        maxRequests: CONSOLIDATION_MAX_REQUESTS_LIMIT,
+        requestsPerFrame: CONSOLIDATION_REQUESTS_PER_FRAME,
+        frameDurationInSec: CONSOLIDATION_FRAME_DURATION_IN_SEC,
+      }),
+      // 1.58
+      ev.accessControl.roleRevoked(newConsolidationGateway, {
+        role: CONSOLIDATION_LIMIT_MANAGER_ROLE,
+        from: AGENT,
+        sender: AGENT,
+      }),
+    ]);
+    // 1.59
     proposal.call(
-      1,
+      2,
       ev.timeConstraints.timeWithinDayTimeChecked(contracts.timeConstraints, {
         startDayTime: TIME_WINDOW_FROM,
         endDayTime: TIME_WINDOW_TO,
       }),
     );
 
-    // the new ConsolidationGateway keeps the limits of the old one, its consumed budget resets with the contract
-    assert.deepEqual(
-      (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
-      oldConsolidationLimitsBefore,
-    );
+    await simulateCommitteeAllowPair(client);
 
     assert.equal(await client.read(relayAllowedList, "get_manager"), ZERO_ADDRESS);
     assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
+
+    // The Curated Module committee sets the registration contract once, after the vote
+    assert.equal(await client.read(contracts.withdrawalVault, "getPQRegistrationRequest"), ZERO_ADDRESS);
+    await checkPQRequestsReachVault(client);
+    await client.simulate(contracts.withdrawalVault, "setPQRegistrationRequest", [EXAMPLE_PQ_REGISTRATION_REQUEST], {
+      from: CM_COMMITTEE,
+    });
+    await rejects(
+      client.simulate(contracts.withdrawalVault, "setPQRegistrationRequest", [EXAMPLE_PQ_REGISTRATION_REQUEST], {
+        from: AGENT,
+      }),
+      (error: unknown) => isRevertedWith(error, NOT_PQ_REGISTRATION_REQUEST_SETTER_REVERT),
+    );
   },
 
   testFinalState: async ({ client, checks }) => {
@@ -974,7 +1159,6 @@ export default Omnibus.create({
       locator,
       locatorProxy,
       stakingRouter,
-      oldConsolidationGateway,
       newConsolidationGateway,
       relayAllowedList,
       sanityChecker,
@@ -1033,11 +1217,23 @@ export default Omnibus.create({
       NEW_CONSOLIDATION_GATEWAY,
       "WithdrawalVault ConsolidationGateway",
     );
-
-    assert.deepEqual(
-      (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
-      (await client.read(oldConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
+    sameAddress(
+      await client.read(contracts.withdrawalVault, "PQ_REQUEST_GATEWAY"),
+      PQ_REQUEST_GATEWAY,
+      "WithdrawalVault PQRequestGateway",
     );
+    assert.equal(await client.read(contracts.withdrawalVault, "getContractVersion"), WITHDRAWAL_VAULT_VERSION);
+
+    assert.deepEqual((await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3), [
+      CONSOLIDATION_MAX_REQUESTS_LIMIT,
+      CONSOLIDATION_REQUESTS_PER_FRAME,
+      CONSOLIDATION_FRAME_DURATION_IN_SEC,
+    ]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, CONSOLIDATION_LIMIT_MANAGER_ROLE, []);
+    await checkRoleMembers(client, CONSOLIDATION_MIGRATOR, ALLOW_PAIR_ROLE, [
+      EASY_TRACK_EVM_SCRIPT_EXECUTOR,
+      CM_COMMITTEE,
+    ]);
 
     for (const target of [
       NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
@@ -1182,6 +1378,14 @@ export default Omnibus.create({
       newPausable: NEW_CM_V2_VERIFIER,
       committee: CM_COMMITTEE,
     });
+    for (const [name, pausable] of PQ_PAUSABLES) {
+      assert.equal(await getPauser(client, pausable), CIRCUIT_BREAKER_COMMITTEE, `Pauser of ${name}`);
+      await checkCommitteePausesOnlyNewPausable(client, {
+        name,
+        newPausable: pausable,
+        committee: CIRCUIT_BREAKER_COMMITTEE,
+      });
+    }
 
     await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);

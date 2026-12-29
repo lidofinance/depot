@@ -227,6 +227,14 @@ The module helpers match the supplied values but leave each event's final sender
 
 `registerPauser(pausable, pauser)` for a new pausable emits `PauserSet`, then `HeartbeatUpdated`. An unregistration, `registerPauser(pausable, address(0))`, emits `HeartbeatUpdated` or not depending on the state: pin what the fork shows for each item, never `isOptional`. It emits `HeartbeatUpdated(previousPauser, 0)` only when the previous pauser has no other pausable left; otherwise it emits `PauserSet` only.
 
+### Consolidation gateway
+
+[Consolidation gateway event helpers](../../../src/omnibuses/expected-events/consolidation-gateway.ts) accept a typed ConsolidationGateway contract handle with the Gloas ABI:
+
+| Event helper                                              | Input                                                                           | Expected domain event                                                                                      |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `ev.consolidationGateway.requestLimitSet(gateway, input)` | `{ maxRequests: bigint, requestsPerFrame: bigint, frameDurationInSec: bigint }` | `ConsolidationRequestsLimitSet(maxConsolidationRequestsLimit, consolidationsPerFrame, frameDurationInSec)` |
+
 ### Time constraints
 
 [Time constraints event helpers](../../../src/omnibuses/expected-events/time-constraints.ts) accept a typed TimeConstraints contract handle:

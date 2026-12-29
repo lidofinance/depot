@@ -63,7 +63,9 @@ const configurations = {
     circuitBreaker: "0x6019CB557978296BA3C08a7B73225C0975DFB2F7",
     resealManager: "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24",
     committee: "0x2570e0b22AD904501dfB0d49575991ACB801dD91",
-    easyTrackExecutor: "0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977",
+    pairAllowers: ["0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
+    maxRequests: 5800n,
+    requestsPerFrame: 2n,
     batchSize: 200n,
     limitManagerRole: "CONSOLIDATION_LIMIT_MANAGER_ROLE",
     gloasSlot: 16_179_200n,
@@ -83,7 +85,9 @@ const configurations = {
     circuitBreaker: "0x44a5789dFeDa59cD176Ab5709ec2F4829dE4d555",
     resealManager: "0x05172CbCDb7307228F781436b327679e4DAE166B",
     committee: "0x84DffcfB232594975C608DE92544Ff239a24c9E9",
-    easyTrackExecutor: "0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E",
+    pairAllowers: ["0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E"],
+    maxRequests: 2900n,
+    requestsPerFrame: 1n,
     batchSize: 200n,
     limitManagerRole: "CONSOLIDATION_LIMIT_MANAGER_ROLE",
     gloasSlot: 4_595_712n,
@@ -97,7 +101,7 @@ const mainnetCuratedV2Migrator = {
   curatedV2ModuleId: 4n,
 } as const;
 
-const limits = { maxRequests: 2900n, perFrame: 1n, frameDuration: 30n, maxGroups: 10n, executionDelay: 86400n };
+const limits = { frameDuration: 30n, maxGroups: 10n, executionDelay: 86400n };
 const stranger = "0x000000000000000000000000000000000000bEEF";
 
 function unauthorized(name: string): (error: unknown) => boolean {
@@ -149,8 +153,8 @@ describe("Consolidation acceptance", function () {
         gateway,
         "getConsolidationRequestLimitFullInfo",
       );
-      assert.equal(maxRequests, limits.maxRequests, "max requests");
-      assert.equal(perFrame, limits.perFrame, "requests per frame");
+      assert.equal(maxRequests, expected.maxRequests, "max requests");
+      assert.equal(perFrame, expected.requestsPerFrame, "requests per frame");
       assert.equal(frameDuration, limits.frameDuration, "frame duration");
       assert.isTrue(currentLimit <= maxRequests, "current request limit");
       assert.isFalse(await client.read(gateway, "isPaused"), "paused");
@@ -299,7 +303,7 @@ describe("Consolidation acceptance", function () {
     it("has exactly the expected role holders", async function () {
       for (const [name, members] of [
         ["DEFAULT_ADMIN_ROLE", [expected.agent]],
-        ["ALLOW_PAIR_ROLE", [expected.easyTrackExecutor]],
+        ["ALLOW_PAIR_ROLE", expected.pairAllowers],
         ["DISALLOW_PAIR_ROLE", [expected.committee]],
       ] as const) {
         const role = name === "DEFAULT_ADMIN_ROLE" ? zeroHash : keccak256(toHex(name));

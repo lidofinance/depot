@@ -3,6 +3,7 @@ pragma solidity 0.8.26;
 
 import {OmnibusBase} from "contracts/OmnibusBase.sol";
 import {ICircuitBreaker} from "contracts/interfaces/ICircuitBreaker.sol";
+import {IConsolidationGatewayGloas} from "contracts/interfaces/IConsolidationGatewayGloas.sol";
 import {ICSFeeOracle} from "contracts/interfaces/ICSFeeOracle.sol";
 import {IAccountingOracle} from "contracts/interfaces/IAccountingOracle.sol";
 import {IMEVBoostRelayAllowedList} from "contracts/interfaces/IMEVBoostRelayAllowedList.sol";
@@ -10,6 +11,7 @@ import {IOracleReportSanityChecker} from "contracts/interfaces/IOracleReportSani
 import {IOssifiableProxy} from "contracts/interfaces/IOssifiableProxy.sol";
 import {ITimeConstraints} from "contracts/interfaces/ITimeConstraints.sol";
 import {IValidatorsExitBusOracle} from "contracts/interfaces/IValidatorsExitBusOracle.sol";
+import {IWithdrawalVault} from "contracts/interfaces/IWithdrawalVault.sol";
 import {IWithdrawalsManagerProxy} from "contracts/interfaces/IWithdrawalsManagerProxy.sol";
 import {AgentCalls} from "contracts/libraries/Agent.sol";
 import {DualGovernanceCalls} from "contracts/libraries/DualGovernance.sol";
@@ -25,7 +27,7 @@ import {
     ForwardedCallsBuilderUtils
 } from "contracts/libraries/CallsBuilder.sol";
 
-contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
+contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     using VoteCallsBuilderUtils for VoteCallsBuilder;
     using DualGovernanceCalls for VoteCallsBuilder;
     using EasyTrackCalls for VoteCallsBuilder;
@@ -44,12 +46,19 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
     address public constant NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION = 0x8F35bE9658D4c1cfa3DcA3FE5A1A4531E82d2bb7;
     address public constant NEW_TOP_UP_GATEWAY_IMPLEMENTATION = 0xD306d1139ADd7f695C78472b9a6cefd9C09E6840;
     address public constant NEW_CONSOLIDATION_BUS_IMPLEMENTATION = 0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F;
-    address public constant NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = 0xe5Ed3396671d895EE4885F221d86d58b4Bedb10E;
+    address public constant NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = address(0); // TODO: not deployed on mainnet yet
     address public constant NEW_VALIDATOR_EXIT_DELAY_VERIFIER = 0xAd928b8753B35357907C092f21d27aCC0709045E;
     address public constant NEW_CONSOLIDATION_GATEWAY = 0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba;
     address public constant NEW_CSM_VERIFIER = 0x8F54FaEEc3801c20Dc04ab8380E9dfd01f68c96F;
     address public constant NEW_CSM0X02_VERIFIER = 0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54;
     address public constant NEW_CM_V2_VERIFIER = 0x3eBBbab64306dea773d430A2934edeb1B353b203;
+
+    // TODO: not deployed on mainnet yet
+    address public constant PQ_REQUEST_GATEWAY = address(0);
+    address public constant CSM_PQ_REGISTRATION_ADAPTER = address(0);
+    address public constant CSM0X02_PQ_REGISTRATION_ADAPTER = address(0);
+    address public constant CM_V2_PQ_REGISTRATION_ADAPTER = address(0);
+    address public constant CM_V2_PQ_CONSOLIDATION_ADAPTER = address(0);
 
     address public constant LIDO_LOCATOR = 0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb;
     address public constant STAKING_ROUTER = 0xFdDf38947aFB03C621C71b06C9C70bce73f12999;
@@ -61,6 +70,7 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
     address public constant PREDEPOSIT_GUARANTEE = 0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3;
     address public constant TOP_UP_GATEWAY = 0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374;
     address public constant CONSOLIDATION_BUS = 0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8;
+    address public constant CONSOLIDATION_MIGRATOR = 0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7;
     address public constant OLD_VALIDATOR_EXIT_DELAY_VERIFIER = 0xbDb567672c867DB533119C2dcD4FB9d8b44EC82f;
     address public constant OLD_CONSOLIDATION_GATEWAY = 0x17be979344f2c2cC806229a532D92f8742C10462;
     address public constant ORACLE_REPORT_SANITY_CHECKER = 0x147f8d3cf3004FAf9Bf94E88B54b6C06De507be9;
@@ -92,6 +102,8 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
     bytes32 public constant EXIT_REQUEST_LIMIT_MANAGER_ROLE = keccak256("EXIT_REQUEST_LIMIT_MANAGER_ROLE");
     bytes32 public constant ALL_LIMITS_MANAGER_ROLE = keccak256("ALL_LIMITS_MANAGER_ROLE");
     bytes32 public constant MANAGE_CONSENSUS_VERSION_ROLE = keccak256("MANAGE_CONSENSUS_VERSION_ROLE");
+    bytes32 public constant ALLOW_PAIR_ROLE = keccak256("ALLOW_PAIR_ROLE");
+    bytes32 public constant CONSOLIDATION_LIMIT_MANAGER_ROLE = keccak256("CONSOLIDATION_LIMIT_MANAGER_ROLE");
 
     uint256 public constant ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7;
     uint256 public constant VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION = 6;
@@ -111,12 +123,16 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
 
     address public constant SECOND_OPINION_ORACLE = address(0);
 
+    uint256 public constant CONSOLIDATION_MAX_REQUESTS_LIMIT = 5_800;
+    uint256 public constant CONSOLIDATION_REQUESTS_PER_FRAME = 2;
+    uint256 public constant CONSOLIDATION_FRAME_DURATION_IN_SEC = 30;
+
     uint256 public constant VOTE_ITEMS_COUNT = 4;
 
     string public constant ITEM_TITLE =
-        "Submit the Gloas upgrade and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
+        "Submit the Gloas upgrade, the PQ material registration, the consolidation changes and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
     string internal constant DG_PROPOSAL_METADATA =
-        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; dismiss the manager of the MEV-Boost Relay Allowed List";
+        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); double the request limit of ConsolidationGateway and let the Curated Module Committee allow consolidation pairs; dismiss the manager of the MEV-Boost Relay Allowed List";
 
     constructor() OmnibusBase(VOTING) {}
 
@@ -127,7 +143,7 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
                 ITEM_TITLE,
                 DG_PROPOSAL_METADATA,
                 DUAL_GOVERNANCE,
-                ProposalCallsBuilderUtils.create(2)
+                ProposalCallsBuilderUtils.create(3)
                     .forward(
                         "Forward the Gloas upgrade calls through Aragon Agent",
                         AGENT,
@@ -157,10 +173,14 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
                                 )
                             )
                             .directCall(
-                                "Upgrade WithdrawalVault implementation",
+                                "Upgrade WithdrawalVault implementation and finalize the upgrade to version 4",
                                 WITHDRAWAL_VAULT,
                                 abi.encodeCall(
-                                    IWithdrawalsManagerProxy.proxy_upgradeTo, (NEW_WITHDRAWAL_VAULT_IMPLEMENTATION, "")
+                                    IWithdrawalsManagerProxy.proxy_upgradeTo,
+                                    (
+                                        NEW_WITHDRAWAL_VAULT_IMPLEMENTATION,
+                                        abi.encodeCall(IWithdrawalVault.finalizeUpgrade_v4, ())
+                                    )
                                 )
                             )
                             .revokeRole(
@@ -446,6 +466,80 @@ contract Omnibus_2027_01_11_mainnet_gloas is OmnibusBase {
                                 "Dismiss the manager of the MEV-Boost Relay Allowed List",
                                 RELAY_ALLOWED_LIST,
                                 abi.encodeCall(IMEVBoostRelayAllowedList.dismiss_manager, ())
+                            )
+                    )
+                    .forward(
+                        "Forward the PQ registration and consolidation calls through Aragon Agent",
+                        AGENT,
+                        ForwardedCallsBuilderUtils.create(9)
+                            .directCall(
+                                "Register PQRequestGateway on CircuitBreaker",
+                                CIRCUIT_BREAKER,
+                                abi.encodeCall(
+                                    ICircuitBreaker.registerPauser, (PQ_REQUEST_GATEWAY, CIRCUIT_BREAKER_COMMITTEE)
+                                )
+                            )
+                            .directCall(
+                                "Register the CSM PQRegistrationAdapter on CircuitBreaker",
+                                CIRCUIT_BREAKER,
+                                abi.encodeCall(
+                                    ICircuitBreaker.registerPauser,
+                                    (CSM_PQ_REGISTRATION_ADAPTER, CIRCUIT_BREAKER_COMMITTEE)
+                                )
+                            )
+                            .directCall(
+                                "Register the CSM 0x02 PQRegistrationAdapter on CircuitBreaker",
+                                CIRCUIT_BREAKER,
+                                abi.encodeCall(
+                                    ICircuitBreaker.registerPauser,
+                                    (CSM0X02_PQ_REGISTRATION_ADAPTER, CIRCUIT_BREAKER_COMMITTEE)
+                                )
+                            )
+                            .directCall(
+                                "Register the Curated Module v2 PQRegistrationAdapter on CircuitBreaker",
+                                CIRCUIT_BREAKER,
+                                abi.encodeCall(
+                                    ICircuitBreaker.registerPauser,
+                                    (CM_V2_PQ_REGISTRATION_ADAPTER, CIRCUIT_BREAKER_COMMITTEE)
+                                )
+                            )
+                            .directCall(
+                                "Register the Curated Module v2 PQConsolidationAdapter on CircuitBreaker",
+                                CIRCUIT_BREAKER,
+                                abi.encodeCall(
+                                    ICircuitBreaker.registerPauser,
+                                    (CM_V2_PQ_CONSOLIDATION_ADAPTER, CIRCUIT_BREAKER_COMMITTEE)
+                                )
+                            )
+                            .grantRole(
+                                "Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee",
+                                CONSOLIDATION_MIGRATOR,
+                                ALLOW_PAIR_ROLE,
+                                CM_COMMITTEE
+                            )
+                            .grantRole(
+                                "Grant CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway to Aragon Agent",
+                                NEW_CONSOLIDATION_GATEWAY,
+                                CONSOLIDATION_LIMIT_MANAGER_ROLE,
+                                AGENT
+                            )
+                            .directCall(
+                                "Set the request limit on the new ConsolidationGateway: max 5800, 2 per 30 seconds",
+                                NEW_CONSOLIDATION_GATEWAY,
+                                abi.encodeCall(
+                                    IConsolidationGatewayGloas.setConsolidationRequestLimit,
+                                    (
+                                        CONSOLIDATION_MAX_REQUESTS_LIMIT,
+                                        CONSOLIDATION_REQUESTS_PER_FRAME,
+                                        CONSOLIDATION_FRAME_DURATION_IN_SEC
+                                    )
+                                )
+                            )
+                            .revokeRole(
+                                "Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent",
+                                NEW_CONSOLIDATION_GATEWAY,
+                                CONSOLIDATION_LIMIT_MANAGER_ROLE,
+                                AGENT
                             )
                     )
                     .directCall(

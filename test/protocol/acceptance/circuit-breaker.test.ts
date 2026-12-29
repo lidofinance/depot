@@ -25,12 +25,24 @@ const accessControlAbi = parseAbi([
   "function getRoleMemberCount(bytes32 role) view returns (uint256)",
 ]);
 
+// LIP-46: on these contracts the Curated Module committee also holds the pause role, and the Agent the resume role
+const mainnetPQPausables = [
+  "0x0000000000000000000000000000000000000000", // TODO: PQ_REQUEST_GATEWAY
+  "0x0000000000000000000000000000000000000000", // TODO: CSM_PQ_REGISTRATION_ADAPTER
+  "0x0000000000000000000000000000000000000000", // TODO: CSM0X02_PQ_REGISTRATION_ADAPTER
+  "0x0000000000000000000000000000000000000000", // TODO: CM_V2_PQ_REGISTRATION_ADAPTER
+  "0x0000000000000000000000000000000000000000", // TODO: CM_V2_PQ_CONSOLIDATION_ADAPTER
+] as const;
+
 const configurations = {
   mainnet: {
     circuitBreaker: "0x6019CB557978296BA3C08a7B73225C0975DFB2F7",
     agent: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     resealManager: "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24",
-    agentResumePausables: [],
+    agentResumePausables: mainnetPQPausables,
+    committeePauseRoles: mainnetPQPausables.map(
+      (address) => [address, "0x2570e0b22AD904501dfB0d49575991ACB801dD91"] as const,
+    ),
     pausables: [
       ["0x889edC2eDab5f40e902b864aD4d7AdE8E412F9B1", "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C"],
       ["0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e", "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C"],
@@ -56,6 +68,7 @@ const configurations = {
       ["0x0fB5EC09Cc975d8E1aF43063e51882798814f311", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
       ["0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
       ["0x2EE500885870b020e84E86a09A5d26D1EEec3E5E", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
+      ...mainnetPQPausables.map((address) => [address, "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C"] as const),
     ],
     values: {
       initialHeartbeatInterval: 31536000,
@@ -72,6 +85,7 @@ const configurations = {
     resealManager: "0x05172CbCDb7307228F781436b327679e4DAE166B",
     // Differs from the mainnet rule: the Agent still holds RESUME_ROLE on Withdrawal Queue and VEBO; confirm with the owners
     agentResumePausables: ["0xfe56573178f1bcdf53F01A6E9977670dcBBD9186", "0x8664d394C2B3278F26A1B44B967aEf99707eeAB2"],
+    committeePauseRoles: [],
     pausables: [
       ["0xfe56573178f1bcdf53F01A6E9977670dcBBD9186", "0x83BCE68B4e8b7071b2a664a26e6D3Bc17eEe3102"],
       ["0x8664d394C2B3278F26A1B44B967aEf99707eeAB2", "0x83BCE68B4e8b7071b2a664a26e6D3Bc17eEe3102"],
@@ -184,15 +198,21 @@ describe("Circuit Breaker acceptance", function () {
   });
 
   describe("pause role holders", function () {
+    const committeePauseRoles = new Map<string, string>(expected.committeePauseRoles);
     for (const [pausable] of expected.pausables) {
-      it(`gives the pause role on ${pausable} exactly to Circuit Breaker and Reseal Manager`, async function () {
+      const committee = committeePauseRoles.get(pausable);
+      const expectedHolders = [expected.circuitBreaker, expected.resealManager, ...(committee ? [committee] : [])];
+      it(`gives the pause role on ${pausable} exactly to its expected holders`, async function () {
         const target = contract(accessControlAbi, pausable);
         const role = await client.read(target, "PAUSE_ROLE");
-        assert.equal(await client.read(target, "getRoleMemberCount", [role]), 2n, "pause role count");
-        const holders = await Promise.all([0n, 1n].map((index) => client.read(target, "getRoleMember", [role, index])));
+        const holderCount = await client.read(target, "getRoleMemberCount", [role]);
+        assert.equal(holderCount, BigInt(expectedHolders.length), "pause role count");
+        const holders = await Promise.all(
+          expectedHolders.map((_, index) => client.read(target, "getRoleMember", [role, BigInt(index)])),
+        );
         assert.sameMembers(
           holders.map((address) => address.toLowerCase()),
-          [expected.circuitBreaker, expected.resealManager].map((address) => address.toLowerCase()),
+          expectedHolders.map((address) => address.toLowerCase()),
           "pause role holders",
         );
       });

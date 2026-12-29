@@ -143,7 +143,7 @@ describe("First slots snapshot", function () {
         await align();
         const after = await capture("upgraded");
         const oldFrame = { ...before };
-        // Vote 2027_01_11_mainnet_gloas removes three Easy Track factories and dismisses the relay list manager
+        // Vote 2027_01_04_mainnet_gloas removes three Easy Track factories and dismisses the relay list manager
         if (network === "mainnet") {
           const factoryCount = `0xf0211b7660680b49de1a7e9f25c65660f0a13fea/${toHex(5n, { size: 32 })}`;
           if (BigInt(after[factoryCount] as Hex) === BigInt(oldFrame[factoryCount] as Hex) - 3n) {
