@@ -1,3 +1,4 @@
+// Voting outcome: Vote #208 passed & executed on Dec-21-2026 01:49:59 PM UTC, block 26679165; DG proposal #17 executed
 import { assert } from "chai";
 import { rejects } from "node:assert/strict";
 import {

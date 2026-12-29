@@ -134,7 +134,7 @@ jobs:
     timeout-minutes: 60
     env:
       ETH_MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
-      EXAMPLE_FORK_BLOCK: "26551969"
+      EXAMPLE_FORK_BLOCK: "26735942"
 
     steps:
       - name: Checkout depot repository
@@ -152,6 +152,5 @@ jobs:
         working-directory: depot
 
       - name: Run tiny example
-        # TODO: remote --skip-acceptance upon completion of vote 2026-12-16 which changes consolidation limit param checked in the acceptance tests
-        run: npx hardhat omnibus:test _example_tiny_omnibus --fork-block "$EXAMPLE_FORK_BLOCK" --skip-acceptance
+        run: npx hardhat omnibus:test _example_tiny_omnibus --fork-block "$EXAMPLE_FORK_BLOCK"
         working-directory: depot
