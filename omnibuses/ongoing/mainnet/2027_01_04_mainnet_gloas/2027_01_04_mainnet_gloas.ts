@@ -15,6 +15,7 @@ import {
 import { AccessControl_ABI } from "@/abi/AccessControl.abi";
 import { AccessControlEnumerable_ABI } from "@/abi/AccessControlEnumerable.abi";
 import { AccountingOracle_ABI } from "@/abi/AccountingOracle.abi";
+import { ACL_ABI } from "@/abi/ACL.abi";
 import { CircuitBreaker_ABI } from "@/abi/CircuitBreaker.abi";
 import { ConsolidationBus_ABI } from "@/abi/ConsolidationBus.abi";
 import { ConsolidationGateway_ABI } from "@/abi/ConsolidationGateway.abi";
@@ -24,8 +25,10 @@ import { CSVerifier_ABI } from "@/abi/CSVerifier.abi";
 import { EasyTrack_ABI } from "@/abi/EasyTrack.abi";
 import { EmergencyProtectedTimelock_ABI } from "@/abi/EmergencyProtectedTimelock.abi";
 import { IPausable_ABI } from "@/abi/IPausable.abi";
+import { Lido_ABI } from "@/abi/Lido.abi";
 import { LidoLocator_ABI } from "@/abi/LidoLocator.abi";
 import { MEVBoostRelayAllowedList_ABI } from "@/abi/MEVBoostRelayAllowedList.abi";
+import { OperatorGrid_ABI } from "@/abi/OperatorGrid.abi";
 import { OracleDaemonConfig_ABI } from "@/abi/OracleDaemonConfig.abi";
 import { OracleReportSanityChecker_ABI } from "@/abi/OracleReportSanityChecker.abi";
 import { OssifiableProxy_ABI } from "@/abi/OssifiableProxy.abi";
@@ -33,6 +36,7 @@ import { PredepositGuarantee_ABI } from "@/abi/PredepositGuarantee.abi";
 import { StakingRouter_ABI } from "@/abi/StakingRouter.abi";
 import { TimeConstraints_ABI } from "@/abi/TimeConstraints.abi";
 import { ValidatorsExitBusOracle_ABI } from "@/abi/ValidatorsExitBusOracle.abi";
+import { VaultHub_ABI } from "@/abi/VaultHub.abi";
 import { WithdrawalsManagerProxy_ABI } from "@/abi/WithdrawalsManagerProxy.abi";
 import { WithdrawalVault_ABI } from "@/abi/WithdrawalVault.abi";
 import { contract } from "@/src/contracts";
@@ -112,6 +116,14 @@ const RELAY_ALLOWED_LIST = "0xF95f069F9AD107938F6ba802a3da87892298610E";
 const EASY_TRACK_EVM_SCRIPT_EXECUTOR = "0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977";
 const RELAY_MAINTENANCE_COMMITTEE = "0x98be4a407Bff0c125e25fBE9Eb1165504349c37d";
 
+const ACL = "0x9895F0F17cc1d1891b6f18ee0b483B6f221b37Bb";
+const LIDO = "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84";
+const VAULT_HUB = "0x1d201BE093d847f6446530Efb0E8Fb426d176709";
+const OPERATOR_GRID = "0xC69685E89Cefc327b43B7234AC646451B27c544d";
+const STVAULTS_COMMITTEE = "0x18A1065c81b0Cc356F1b1C843ddd5E14e4AefffF";
+const VAULT_FACTORY = "0x02Ca7772FF14a9F6c1a08aF385aA96bb1b34175A";
+const NOT_CONNECTED_VAULT = "0x000000000000000000000000000000000000dEaD";
+
 const NEW_RELAY_URI = "https://relay.example.com";
 const RELAY_OPERATOR = "Example operator";
 const RELAY_DESCRIPTION = "Example relay";
@@ -130,6 +142,11 @@ const EXIT_REQUEST_LIMIT_MANAGER_ROLE = keccak256(toHex("EXIT_REQUEST_LIMIT_MANA
 const ALL_LIMITS_MANAGER_ROLE = keccak256(toHex("ALL_LIMITS_MANAGER_ROLE"));
 const ALLOW_PAIR_ROLE = keccak256(toHex("ALLOW_PAIR_ROLE"));
 const CONSOLIDATION_LIMIT_MANAGER_ROLE = keccak256(toHex("CONSOLIDATION_LIMIT_MANAGER_ROLE"));
+
+const REDEMPTION_MASTER_ROLE = keccak256(toHex("vaults.VaultHub.RedemptionMasterRole"));
+const VAULT_MASTER_ROLE = keccak256(toHex("vaults.VaultHub.VaultMasterRole"));
+const STAKING_CONTROL_ROLE = keccak256(toHex("STAKING_CONTROL_ROLE"));
+const REGISTRY_ROLE = keccak256(toHex("vaults.OperatorsGrid.Registry"));
 
 const ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7n;
 const VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION = 6n;
@@ -151,6 +168,20 @@ const TOO_MANY_EXIT_REQUESTS_REVERT = encodeErrorResult({
 const CONSOLIDATION_MAX_REQUESTS_LIMIT = 5_800n;
 const CONSOLIDATION_REQUESTS_PER_FRAME = 2n;
 const CONSOLIDATION_FRAME_DURATION_IN_SEC = 30n;
+
+const MAX_EXTERNAL_RATIO_BP = 0n;
+const DEFAULT_TIER_ID = 0n;
+const DEFAULT_TIER_SHARE_LIMIT = 79_228_162_514_264_337_593_543_950_335n; // type(uint96).max
+// The vote repeats these values of the default tier: only the share limit changes
+const DEFAULT_TIER_UNCHANGED_PARAMS = {
+  reserveRatioBP: 5_000,
+  forcedRebalanceThresholdBP: 4_975,
+  infraFeeBP: 100,
+  liquidityFeeBP: 650,
+  reservationFeeBP: 0,
+};
+const VAULT_CONNECT_DEPOSIT = 10n ** 18n;
+const EXTERNAL_BALANCE_LIMIT_REVERT = solidityError("EXTERNAL_BALANCE_LIMIT_EXCEEDED");
 
 const WITHDRAWAL_VAULT_VERSION = 4n;
 // Lengths of the PQ material and of the proof of possession in a registration request
@@ -252,10 +283,18 @@ const nodeOperatorsAbi = parseAbi([
   "function getNodeOperatorSummary(uint256 nodeOperatorId) view returns (uint256 targetLimitMode, uint256 targetValidatorsCount, uint256 stuckValidatorsCount, uint256 refundedValidatorsCount, uint256 stuckPenaltyEndTimestamp, uint256 totalExitedValidators, uint256 totalDepositedValidators, uint256 depositableValidatorsCount)",
 ]);
 
+const vaultFactoryAbi = parseAbi([
+  "function createVaultWithDashboard(address defaultAdmin, address nodeOperator, address nodeOperatorManager, uint256 nodeOperatorFeeBP, uint256 confirmExpiry, (address account, bytes32 role)[] roleAssignments) payable returns (address vault, address dashboard)",
+]);
+
 const ITEM_TITLE =
-  "Submit the Gloas upgrade, the PQ material registration, the consolidation changes and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
+  "Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the stVaults sunset and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
 
 const contracts = {
+  acl: contract(ACL_ABI, ACL, "ACL"),
+  lido: contract(Lido_ABI, LIDO, "Lido"),
+  vaultHub: contract(VaultHub_ABI, VAULT_HUB, "VaultHub"),
+  operatorGrid: contract(OperatorGrid_ABI, OPERATOR_GRID, "OperatorGrid"),
   easyTrack: contract(EasyTrack_ABI, EASY_TRACK, "EasyTrack"),
   relayAllowedList: contract(MEVBoostRelayAllowedList_ABI, RELAY_ALLOWED_LIST, "MEVBoostRelayAllowedList"),
   timelock: contract(EmergencyProtectedTimelock_ABI, EMERGENCY_PROTECTED_TIMELOCK, "EmergencyProtectedTimelock"),
@@ -478,6 +517,46 @@ async function checkPQRequestsReachVault(client: DevRpcClient) {
     (error: unknown) => isRevertedWith(error, PQ_REGISTRATION_REQUEST_NOT_SET_REVERT),
     `registerPQConsolidations of ${CM_V2_PQ_CONSOLIDATION_ADAPTER}`,
   );
+}
+
+async function readDefaultTier(client: DevRpcClient) {
+  const { shareLimit, reserveRatioBP, forcedRebalanceThresholdBP, infraFeeBP, liquidityFeeBP, reservationFeeBP } =
+    await client.read(contracts.operatorGrid, "tier", [DEFAULT_TIER_ID]);
+  return {
+    shareLimit,
+    unchangedParams: { reserveRatioBP, forcedRebalanceThresholdBP, infraFeeBP, liquidityFeeBP, reservationFeeBP },
+  };
+}
+
+// VaultHub checks the role first and the vault next, so the error tells whether the committee passes the role check
+async function checkVaultCommitteeCallsRevertWith(client: DevRpcClient, expected: (role: Hex) => Hex) {
+  await rejects(
+    client.simulate(contracts.vaultHub, "setLiabilitySharesTarget", [NOT_CONNECTED_VAULT, 0n], {
+      from: STVAULTS_COMMITTEE,
+    }),
+    (error: unknown) => isRevertedWith(error, expected(REDEMPTION_MASTER_ROLE)),
+    "setLiabilitySharesTarget from the stVaults Committee",
+  );
+  await rejects(
+    client.simulate(contracts.vaultHub, "disconnect", [NOT_CONNECTED_VAULT], { from: STVAULTS_COMMITTEE }),
+    (error: unknown) => isRevertedWith(error, expected(VAULT_MASTER_ROLE)),
+    "disconnect from the stVaults Committee",
+  );
+}
+
+async function simulateMintExternalShares(client: DevRpcClient) {
+  return client.simulate(contracts.lido, "mintExternalShares", [STVAULTS_COMMITTEE, 1n], { from: VAULT_HUB });
+}
+
+async function simulateConnectNewVault(client: DevRpcClient) {
+  return client.viemClient.simulateContract({
+    abi: vaultFactoryAbi,
+    address: VAULT_FACTORY,
+    functionName: "createVaultWithDashboard",
+    args: [AGENT, AGENT, AGENT, 0n, BigInt(DAY_SECONDS), []],
+    value: VAULT_CONNECT_DEPOSIT,
+    account: AGENT,
+  });
 }
 
 function encodeRelays(uri: string) {
@@ -812,6 +891,22 @@ export default Omnibus.create({
 
     await simulateExitRequests(client, EXIT_REQUESTS_OVER_LIMIT);
 
+    assert.notEqual(await client.read(contracts.lido, "getMaxExternalRatioBP"), MAX_EXTERNAL_RATIO_BP);
+    const defaultTierBefore = await readDefaultTier(client);
+    assert.notEqual(defaultTierBefore.shareLimit, DEFAULT_TIER_SHARE_LIMIT);
+    assert.deepEqual(defaultTierBefore.unchangedParams, DEFAULT_TIER_UNCHANGED_PARAMS);
+    await checks.accessControl.checkAragonPermissionNotGranted({
+      contracts,
+      entity: AGENT,
+      app: LIDO,
+      role: STAKING_CONTROL_ROLE,
+    });
+    await checkVaultCommitteeCallsRevertWith(client, (role) =>
+      customError("AccessControlUnauthorizedAccount(address,bytes32)", [STVAULTS_COMMITTEE, role]),
+    );
+    await simulateMintExternalShares(client);
+    await simulateConnectNewVault(client);
+
     for (const [target, role] of [
       [ORACLE_REPORT_SANITY_CHECKER, ALL_LIMITS_MANAGER_ROLE],
       [ACCOUNTING_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
@@ -819,6 +914,7 @@ export default Omnibus.create({
       [CSM_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
       [CSM0X02_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
       [CM_V2_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [OPERATOR_GRID, REGISTRY_ROLE],
     ] as const) {
       await checks.accessControl.checkOzRoleNotGranted({
         contracts: { accessControl: contract(AccessControl_ABI, target) },
@@ -1126,9 +1222,43 @@ export default Omnibus.create({
         sender: AGENT,
       }),
     ]);
-    // 1.59
+    proposal.call(2, [
+      // 1.59
+      ev.accessControl.roleGranted(contracts.vaultHub, {
+        role: REDEMPTION_MASTER_ROLE,
+        to: STVAULTS_COMMITTEE,
+        sender: AGENT,
+      }),
+      // 1.60
+      ev.accessControl.permissionGranted(contracts.acl, { entity: AGENT, app: LIDO, role: STAKING_CONTROL_ROLE }),
+      // 1.61
+      ev.lido.maxExternalRatioBPSet(contracts.lido, { maxExternalRatioBP: MAX_EXTERNAL_RATIO_BP }),
+      // 1.62
+      ev.accessControl.permissionRevoked(contracts.acl, { entity: AGENT, app: LIDO, role: STAKING_CONTROL_ROLE }),
+      // 1.63
+      ev.accessControl.roleGranted(contracts.vaultHub, {
+        role: VAULT_MASTER_ROLE,
+        to: STVAULTS_COMMITTEE,
+        sender: AGENT,
+      }),
+      // 1.64
+      ev.accessControl.roleGranted(contracts.operatorGrid, { role: REGISTRY_ROLE, to: AGENT, sender: AGENT }),
+      // 1.65
+      ev.operatorGrid.tierUpdated(contracts.operatorGrid, {
+        tierId: DEFAULT_TIER_ID,
+        shareLimit: DEFAULT_TIER_SHARE_LIMIT,
+        reserveRatioBP: BigInt(DEFAULT_TIER_UNCHANGED_PARAMS.reserveRatioBP),
+        forcedRebalanceThresholdBP: BigInt(DEFAULT_TIER_UNCHANGED_PARAMS.forcedRebalanceThresholdBP),
+        infraFeeBP: BigInt(DEFAULT_TIER_UNCHANGED_PARAMS.infraFeeBP),
+        liquidityFeeBP: BigInt(DEFAULT_TIER_UNCHANGED_PARAMS.liquidityFeeBP),
+        reservationFeeBP: BigInt(DEFAULT_TIER_UNCHANGED_PARAMS.reservationFeeBP),
+      }),
+      // 1.66
+      ev.accessControl.roleRevoked(contracts.operatorGrid, { role: REGISTRY_ROLE, from: AGENT, sender: AGENT }),
+    ]);
+    // 1.67
     proposal.call(
-      2,
+      3,
       ev.timeConstraints.timeWithinDayTimeChecked(contracts.timeConstraints, {
         startDayTime: TIME_WINDOW_FROM,
         endDayTime: TIME_WINDOW_TO,
@@ -1353,6 +1483,41 @@ export default Omnibus.create({
       role: ALL_LIMITS_MANAGER_ROLE,
       account: AGENT,
     });
+
+    assert.equal(await client.read(contracts.lido, "getMaxExternalRatioBP"), MAX_EXTERNAL_RATIO_BP);
+    assert.deepEqual(await readDefaultTier(client), {
+      shareLimit: DEFAULT_TIER_SHARE_LIMIT,
+      unchangedParams: DEFAULT_TIER_UNCHANGED_PARAMS,
+    });
+    await checkRoleMembers(client, VAULT_HUB, REDEMPTION_MASTER_ROLE, [STVAULTS_COMMITTEE]);
+    await checkRoleMembers(client, VAULT_HUB, VAULT_MASTER_ROLE, [STVAULTS_COMMITTEE]);
+    await checks.accessControl.checkOzRoleNotGranted({
+      contracts: { accessControl: contract(AccessControl_ABI, OPERATOR_GRID) },
+      role: REGISTRY_ROLE,
+      account: AGENT,
+    });
+    await checks.accessControl.checkAragonPermissionNotGranted({
+      contracts,
+      entity: AGENT,
+      app: LIDO,
+      role: STAKING_CONTROL_ROLE,
+    });
+    await checkVaultCommitteeCallsRevertWith(client, () =>
+      customError("NotConnectedToHub(address)", [NOT_CONNECTED_VAULT]),
+    );
+    await rejects(simulateMintExternalShares(client), (error: unknown) =>
+      isRevertedWith(error, EXTERNAL_BALANCE_LIMIT_REVERT),
+    );
+    const maxShareLimit =
+      ((await client.read(contracts.lido, "getTotalShares")) *
+        (await client.read(contracts.vaultHub, "MAX_RELATIVE_SHARE_LIMIT_BP"))) /
+      10_000n;
+    await rejects(simulateConnectNewVault(client), (error: unknown) =>
+      isRevertedWith(
+        error,
+        customError("ShareLimitTooHigh(uint256,uint256)", [DEFAULT_TIER_SHARE_LIMIT, maxShareLimit]),
+      ),
+    );
 
     await checkCommitteePausesOnlyNewPausable(client, {
       name: "ConsolidationGateway",

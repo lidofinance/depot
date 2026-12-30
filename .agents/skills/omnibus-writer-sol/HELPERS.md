@@ -254,3 +254,21 @@ Day times are seconds since UTC midnight. `checkTimeWithinDayTimeAndEmit` is a d
 | `ev.mevBoostRelayAllowedList.managerChanged(allowedList, input)` | `{ newManager: Address }` | `ManagerChanged(new_manager)` |
 
 `dismiss_manager()` emits it with the zero address.
+
+### Lido
+
+[Lido event helpers](../../../src/omnibuses/expected-events/lido.ts) accept a typed Lido contract handle:
+
+| Event helper                                 | Input                            | Expected domain event                       |
+| -------------------------------------------- | -------------------------------- | ------------------------------------------- |
+| `ev.lido.maxExternalRatioBPSet(lido, input)` | `{ maxExternalRatioBP: bigint }` | `MaxExternalRatioBPSet(maxExternalRatioBP)` |
+
+### Operator grid
+
+[Operator grid event helpers](../../../src/omnibuses/expected-events/operator-grid.ts) accept a typed OperatorGrid contract handle:
+
+| Event helper                                       | Input                                                                                                                            | Expected domain event              |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `ev.operatorGrid.tierUpdated(operatorGrid, input)` | `{ tierId, shareLimit, reserveRatioBP, forcedRebalanceThresholdBP, infraFeeBP, liquidityFeeBP, reservationFeeBP }`, all `bigint` | `TierUpdated` with the same fields |
+
+`alterTiers` emits one `TierUpdated` per tier, in the order of its arguments.

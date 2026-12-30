@@ -6,7 +6,9 @@ import {ICircuitBreaker} from "contracts/interfaces/ICircuitBreaker.sol";
 import {IConsolidationGatewayGloas} from "contracts/interfaces/IConsolidationGatewayGloas.sol";
 import {ICSFeeOracle} from "contracts/interfaces/ICSFeeOracle.sol";
 import {IAccountingOracle} from "contracts/interfaces/IAccountingOracle.sol";
+import {ILido} from "contracts/interfaces/ILido.sol";
 import {IMEVBoostRelayAllowedList} from "contracts/interfaces/IMEVBoostRelayAllowedList.sol";
+import {IOperatorGrid} from "contracts/interfaces/IOperatorGrid.sol";
 import {IOracleReportSanityChecker} from "contracts/interfaces/IOracleReportSanityChecker.sol";
 import {IOssifiableProxy} from "contracts/interfaces/IOssifiableProxy.sol";
 import {ITimeConstraints} from "contracts/interfaces/ITimeConstraints.sol";
@@ -95,6 +97,12 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     address public constant EDIT_MEV_BOOST_RELAY_FACTORY = 0x6b7863f2c7dEE99D3b744fDAEDbEB1aeCC025535;
     address public constant RELAY_ALLOWED_LIST = 0xF95f069F9AD107938F6ba802a3da87892298610E;
 
+    address public constant ACL = 0x9895F0F17cc1d1891b6f18ee0b483B6f221b37Bb;
+    address public constant LIDO = 0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84;
+    address public constant VAULT_HUB = 0x1d201BE093d847f6446530Efb0E8Fb426d176709;
+    address public constant OPERATOR_GRID = 0xC69685E89Cefc327b43B7234AC646451B27c544d;
+    address public constant STVAULTS_COMMITTEE = 0x18A1065c81b0Cc356F1b1C843ddd5E14e4AefffF;
+
     bytes32 public constant REPORT_VALIDATOR_EXITING_STATUS_ROLE = keccak256("REPORT_VALIDATOR_EXITING_STATUS_ROLE");
     bytes32 public constant VERIFIER_ROLE = keccak256("VERIFIER_ROLE");
     bytes32 public constant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE =
@@ -104,6 +112,10 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     bytes32 public constant MANAGE_CONSENSUS_VERSION_ROLE = keccak256("MANAGE_CONSENSUS_VERSION_ROLE");
     bytes32 public constant ALLOW_PAIR_ROLE = keccak256("ALLOW_PAIR_ROLE");
     bytes32 public constant CONSOLIDATION_LIMIT_MANAGER_ROLE = keccak256("CONSOLIDATION_LIMIT_MANAGER_ROLE");
+    bytes32 public constant REDEMPTION_MASTER_ROLE = keccak256("vaults.VaultHub.RedemptionMasterRole");
+    bytes32 public constant VAULT_MASTER_ROLE = keccak256("vaults.VaultHub.VaultMasterRole");
+    bytes32 public constant STAKING_CONTROL_ROLE = keccak256("STAKING_CONTROL_ROLE");
+    bytes32 public constant REGISTRY_ROLE = keccak256("vaults.OperatorsGrid.Registry");
 
     uint256 public constant ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7;
     uint256 public constant VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION = 6;
@@ -127,23 +139,46 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     uint256 public constant CONSOLIDATION_REQUESTS_PER_FRAME = 2;
     uint256 public constant CONSOLIDATION_FRAME_DURATION_IN_SEC = 30;
 
+    uint256 public constant MAX_EXTERNAL_RATIO_BP = 0;
+
+    // VaultHub rejects a connection with a share limit this high; the other values repeat the current ones
+    uint256 public constant DEFAULT_TIER_ID = 0;
+    uint256 public constant DEFAULT_TIER_SHARE_LIMIT = type(uint96).max;
+    uint256 public constant DEFAULT_TIER_RESERVE_RATIO_BP = 5_000;
+    uint256 public constant DEFAULT_TIER_FORCED_REBALANCE_THRESHOLD_BP = 4_975;
+    uint256 public constant DEFAULT_TIER_INFRA_FEE_BP = 100;
+    uint256 public constant DEFAULT_TIER_LIQUIDITY_FEE_BP = 650;
+    uint256 public constant DEFAULT_TIER_RESERVATION_FEE_BP = 0;
+
     uint256 public constant VOTE_ITEMS_COUNT = 4;
 
     string public constant ITEM_TITLE =
-        "Submit the Gloas upgrade, the PQ material registration, the consolidation changes and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
+        "Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the stVaults sunset and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
     string internal constant DG_PROPOSAL_METADATA =
-        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); double the request limit of ConsolidationGateway and let the Curated Module Committee allow consolidation pairs; dismiss the manager of the MEV-Boost Relay Allowed List";
+        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); double the request limit of ConsolidationGateway and let the Curated Module Committee allow consolidation pairs; sunset stVaults: stop new stETH minting and vault connections, let the stVaults Committee recall debt and disconnect vaults; dismiss the manager of the MEV-Boost Relay Allowed List";
 
     constructor() OmnibusBase(VOTING) {}
 
     function getOmnibusCalls() public pure override returns (VoteCall[] memory) {
+        uint256[] memory tierIds = new uint256[](1);
+        tierIds[0] = DEFAULT_TIER_ID;
+        IOperatorGrid.TierParams[] memory tierParams = new IOperatorGrid.TierParams[](1);
+        tierParams[0] = IOperatorGrid.TierParams({
+            shareLimit: DEFAULT_TIER_SHARE_LIMIT,
+            reserveRatioBP: DEFAULT_TIER_RESERVE_RATIO_BP,
+            forcedRebalanceThresholdBP: DEFAULT_TIER_FORCED_REBALANCE_THRESHOLD_BP,
+            infraFeeBP: DEFAULT_TIER_INFRA_FEE_BP,
+            liquidityFeeBP: DEFAULT_TIER_LIQUIDITY_FEE_BP,
+            reservationFeeBP: DEFAULT_TIER_RESERVATION_FEE_BP
+        });
+
         // Two statements: one chain of all vote items nests the compiler output deeper than the dev node can parse
         VoteCallsBuilder memory calls = VoteCallsBuilderUtils.create(VOTE_ITEMS_COUNT)
             .submitProposal(
                 ITEM_TITLE,
                 DG_PROPOSAL_METADATA,
                 DUAL_GOVERNANCE,
-                ProposalCallsBuilderUtils.create(3)
+                ProposalCallsBuilderUtils.create(4)
                     .forward(
                         "Forward the Gloas upgrade calls through Aragon Agent",
                         AGENT,
@@ -539,6 +574,59 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                                 "Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent",
                                 NEW_CONSOLIDATION_GATEWAY,
                                 CONSOLIDATION_LIMIT_MANAGER_ROLE,
+                                AGENT
+                            )
+                    )
+                    .forward(
+                        "Forward the stVaults sunset calls through Aragon Agent",
+                        AGENT,
+                        ForwardedCallsBuilderUtils.create(8)
+                            .grantRole(
+                                "Grant REDEMPTION_MASTER_ROLE on VaultHub to the stVaults Committee",
+                                VAULT_HUB,
+                                REDEMPTION_MASTER_ROLE,
+                                STVAULTS_COMMITTEE
+                            )
+                            .grantPermission(
+                                "Grant STAKING_CONTROL_ROLE on Lido to Aragon Agent",
+                                ACL,
+                                AGENT,
+                                LIDO,
+                                STAKING_CONTROL_ROLE
+                            )
+                            .directCall(
+                                "Set the max external ratio on Lido to 0",
+                                LIDO,
+                                abi.encodeCall(ILido.setMaxExternalRatioBP, (MAX_EXTERNAL_RATIO_BP))
+                            )
+                            .revokePermission(
+                                "Revoke STAKING_CONTROL_ROLE on Lido from Aragon Agent",
+                                ACL,
+                                AGENT,
+                                LIDO,
+                                STAKING_CONTROL_ROLE
+                            )
+                            .grantRole(
+                                "Grant VAULT_MASTER_ROLE on VaultHub to the stVaults Committee",
+                                VAULT_HUB,
+                                VAULT_MASTER_ROLE,
+                                STVAULTS_COMMITTEE
+                            )
+                            .grantRole(
+                                "Grant REGISTRY_ROLE on OperatorGrid to Aragon Agent",
+                                OPERATOR_GRID,
+                                REGISTRY_ROLE,
+                                AGENT
+                            )
+                            .directCall(
+                                "Set the default tier share limit on OperatorGrid to the uint96 maximum to block new vault connections",
+                                OPERATOR_GRID,
+                                abi.encodeCall(IOperatorGrid.alterTiers, (tierIds, tierParams))
+                            )
+                            .revokeRole(
+                                "Revoke REGISTRY_ROLE on OperatorGrid from Aragon Agent",
+                                OPERATOR_GRID,
+                                REGISTRY_ROLE,
                                 AGENT
                             )
                     )

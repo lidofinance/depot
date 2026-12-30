@@ -4,6 +4,7 @@ import {
   keccak256,
   maxUint256,
   parseEther,
+  slice,
   stringToHex,
   zeroAddress,
   type Address,
@@ -322,7 +323,6 @@ describe("Lido upgrade snapshot", function () {
       "lido.Lido.treasury",
       "lido.Lido.treasuryFee",
       "lido.Lido.withdrawalCredentials",
-      "lido.Lido.lidoLocatorAndMaxExternalRatio",
       "lido.Lido.clValidatorsBalanceAndClPendingBalance",
       "lido.Lido.bufferedEtherAndDepositedPostReport",
       "lido.Lido.depositedNextReportAndLastDepositNonce",
@@ -337,6 +337,14 @@ describe("Lido upgrade snapshot", function () {
     ]) {
       observations[slot] = await readStorageWord(client, lido.address, keccak256(stringToHex(slot)), blockNumber);
     }
+    // Only the Locator, the low 160 bits: a vote may change the max external ratio stored in the high 96 bits
+    const locatorAndRatio = await readStorageWord(
+      client,
+      lido.address,
+      keccak256(stringToHex("lido.Lido.lidoLocatorAndMaxExternalRatio")),
+      blockNumber,
+    );
+    observations["lido.Lido.lidoLocatorAndMaxExternalRatio/locator"] = slice(locatorAndRatio, 12);
     return observations;
   }
 
