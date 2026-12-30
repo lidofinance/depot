@@ -7,6 +7,7 @@ import {
   encodeErrorResult,
   Hex,
   keccak256,
+  maxUint256,
   parseAbi,
   parseAbiParameters,
   toHex,
@@ -20,6 +21,7 @@ import { ConsolidationBus_ABI } from "@/abi/ConsolidationBus.abi";
 import { ConsolidationGateway_ABI } from "@/abi/ConsolidationGateway.abi";
 import { ConsolidationGatewayGloas_ABI } from "@/abi/ConsolidationGatewayGloas.abi";
 import { CSFeeOracle_ABI } from "@/abi/CSFeeOracle.abi";
+import { CSModule_ABI } from "@/abi/CSModule.abi";
 import { CSVerifier_ABI } from "@/abi/CSVerifier.abi";
 import { EasyTrack_ABI } from "@/abi/EasyTrack.abi";
 import { EmergencyProtectedTimelock_ABI } from "@/abi/EmergencyProtectedTimelock.abi";
@@ -35,7 +37,7 @@ import { TimeConstraints_ABI } from "@/abi/TimeConstraints.abi";
 import { ValidatorsExitBusOracle_ABI } from "@/abi/ValidatorsExitBusOracle.abi";
 import { WithdrawalsManagerProxy_ABI } from "@/abi/WithdrawalsManagerProxy.abi";
 import { WithdrawalVault_ABI } from "@/abi/WithdrawalVault.abi";
-import { contract } from "@/src/contracts";
+import { contract, Contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { expectedEvents as ev, Omnibus } from "@/src/omnibuses";
 import { ProposalStatus } from "@/src/omnibuses/dual-governance";
@@ -130,6 +132,8 @@ const EXIT_REQUEST_LIMIT_MANAGER_ROLE = keccak256(toHex("EXIT_REQUEST_LIMIT_MANA
 const ALL_LIMITS_MANAGER_ROLE = keccak256(toHex("ALL_LIMITS_MANAGER_ROLE"));
 const ALLOW_PAIR_ROLE = keccak256(toHex("ALLOW_PAIR_ROLE"));
 const CONSOLIDATION_LIMIT_MANAGER_ROLE = keccak256(toHex("CONSOLIDATION_LIMIT_MANAGER_ROLE"));
+const MANAGE_TOP_UP_QUEUE_ROLE = keccak256(toHex("MANAGE_TOP_UP_QUEUE_ROLE"));
+const CREATE_NODE_OPERATOR_ROLE = keccak256(toHex("CREATE_NODE_OPERATOR_ROLE"));
 
 const ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7n;
 const VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION = 6n;
@@ -148,9 +152,12 @@ const TOO_MANY_EXIT_REQUESTS_REVERT = encodeErrorResult({
   args: [BigInt(EXIT_REQUESTS_OVER_LIMIT), BigInt(EXIT_REQUESTS_AT_LIMIT)],
 });
 
-const CONSOLIDATION_MAX_REQUESTS_LIMIT = 5_800n;
+const CONSOLIDATION_MAX_REQUESTS_LIMIT = 2_900n;
 const CONSOLIDATION_REQUESTS_PER_FRAME = 2n;
 const CONSOLIDATION_FRAME_DURATION_IN_SEC = 30n;
+
+const PAUSE_INFINITELY = maxUint256;
+const CSM0X02_TOP_UP_QUEUE_LIMIT = 255n;
 
 const WITHDRAWAL_VAULT_VERSION = 4n;
 // Lengths of the PQ material and of the proof of possession in a registration request
@@ -179,6 +186,7 @@ const NOT_PQ_REGISTRATION_REQUEST_SETTER_REVERT = encodeErrorResult({
   abi: WithdrawalVault_ABI,
   errorName: "NotPQRegistrationRequestSetter",
 });
+const MODULE_PAUSED_REVERT = encodeErrorResult({ abi: CSModule_ABI, errorName: "ResumedExpected" });
 const COMMITTEE_CANNOT_ALLOW_PAIR_REVERT = customError("AccessControlUnauthorizedAccount(address,bytes32)", [
   CM_COMMITTEE,
   ALLOW_PAIR_ROLE,
@@ -253,7 +261,7 @@ const nodeOperatorsAbi = parseAbi([
 ]);
 
 const ITEM_TITLE =
-  "Submit the Gloas upgrade, the PQ material registration, the consolidation changes and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
+  "Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the CSM pauses and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
 
 const contracts = {
   easyTrack: contract(EasyTrack_ABI, EASY_TRACK, "EasyTrack"),
@@ -281,8 +289,8 @@ const contracts = {
   csm0x02FeeOracle: contract(CSFeeOracle_ABI, CSM0X02_FEE_ORACLE, "CSM0x02FeeOracle"),
   cmV2FeeOracle: contract(CSFeeOracle_ABI, CM_V2_FEE_ORACLE, "CuratedModuleV2FeeOracle"),
   consolidationMigrator: contract(AccessControl_ABI, CONSOLIDATION_MIGRATOR, "ConsolidationMigrator"),
-  csm: contract(AccessControl_ABI, CSM, "CSM"),
-  csm0x02: contract(AccessControl_ABI, CSM0X02, "CSM0x02"),
+  csm: contract(CSModule_ABI, CSM, "CSM"),
+  csm0x02: contract(CSModule_ABI, CSM0X02, "CSM0x02"),
   cmV2: contract(AccessControl_ABI, CM_V2, "CuratedModuleV2"),
 };
 
@@ -295,7 +303,7 @@ async function readRoleMembers(client: DevRpcClient, target: Address, role: Hex)
   for (let index = 0n; index < count; index++) {
     members.push(await client.read(accessControl, "getRoleMember", [role, index]));
   }
-  return sorted(members);
+  return sorted(members) as Address[];
 }
 
 async function checkRoleMembers(client: DevRpcClient, target: Address, role: Hex, expected: readonly Address[]) {
@@ -423,6 +431,20 @@ async function checkCommitteePausesOnlyNewPausable(
       await client.stopImpersonating(committee);
     }
   });
+}
+
+async function simulateCreateNodeOperator(client: DevRpcClient, module: Contract<typeof CSModule_ABI>) {
+  const [gate] = await readRoleMembers(client, module.address, CREATE_NODE_OPERATOR_ROLE);
+  return client.simulate(
+    module,
+    "createNodeOperator",
+    [
+      CSM_COMMITTEE,
+      { managerAddress: ZERO_ADDRESS, rewardAddress: ZERO_ADDRESS, extendedManagerPermissions: false },
+      ZERO_ADDRESS,
+    ],
+    { from: gate },
+  );
 }
 
 async function simulateCommitteeAllowPair(client: DevRpcClient) {
@@ -670,6 +692,12 @@ export default Omnibus.create({
     await rejects(simulateCommitteeAllowPair(client), (error: unknown) =>
       isRevertedWith(error, COMMITTEE_CANNOT_ALLOW_PAIR_REVERT),
     );
+    for (const module of [contracts.csm, contracts.csm0x02]) {
+      await checkRoleMembers(client, module.address, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
+      await simulateCreateNodeOperator(client, module);
+    }
+    await checkRoleMembers(client, CSM0X02, MANAGE_TOP_UP_QUEUE_ROLE, []);
+    const csm0x02NonceBefore = await client.read(contracts.csm0x02, "getNonce");
     assert.isFalse(await isPaused(client, OLD_CONSOLIDATION_GATEWAY), "Old ConsolidationGateway is paused");
     assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
     assert.equal(await getPauser(client, NEW_CONSOLIDATION_GATEWAY), ZERO_ADDRESS);
@@ -1125,8 +1153,29 @@ export default Omnibus.create({
         from: AGENT,
         sender: AGENT,
       }),
+      // 1.59
+      ev.accessControl.roleGranted(contracts.csm, { role: PAUSE_ROLE, to: AGENT, sender: AGENT }),
+      // 1.60
+      ev.csModule.paused(contracts.csm, { duration: PAUSE_INFINITELY }),
+      // 1.61
+      ev.accessControl.roleRevoked(contracts.csm, { role: PAUSE_ROLE, from: AGENT, sender: AGENT }),
+      // 1.62
+      ev.accessControl.roleGranted(contracts.csm0x02, { role: PAUSE_ROLE, to: AGENT, sender: AGENT }),
+      // 1.63
+      ev.csModule.paused(contracts.csm0x02, { duration: PAUSE_INFINITELY }),
+      // 1.64
+      ev.accessControl.roleRevoked(contracts.csm0x02, { role: PAUSE_ROLE, from: AGENT, sender: AGENT }),
+      // 1.65
+      ev.accessControl.roleGranted(contracts.csm0x02, { role: MANAGE_TOP_UP_QUEUE_ROLE, to: AGENT, sender: AGENT }),
+      // 1.66
+      ev.csModule.topUpQueueLimitSet(contracts.csm0x02, {
+        limit: CSM0X02_TOP_UP_QUEUE_LIMIT,
+        nonce: csm0x02NonceBefore + 1n,
+      }),
+      // 1.67
+      ev.accessControl.roleRevoked(contracts.csm0x02, { role: MANAGE_TOP_UP_QUEUE_ROLE, from: AGENT, sender: AGENT }),
     ]);
-    // 1.59
+    // 1.68
     proposal.call(
       2,
       ev.timeConstraints.timeWithinDayTimeChecked(contracts.timeConstraints, {
@@ -1136,6 +1185,11 @@ export default Omnibus.create({
     );
 
     await simulateCommitteeAllowPair(client);
+    for (const module of [contracts.csm, contracts.csm0x02]) {
+      await rejects(simulateCreateNodeOperator(client, module), (error: unknown) =>
+        isRevertedWith(error, MODULE_PAUSED_REVERT),
+      );
+    }
 
     assert.equal(await client.read(relayAllowedList, "get_manager"), ZERO_ADDRESS);
     assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
@@ -1234,6 +1288,14 @@ export default Omnibus.create({
       EASY_TRACK_EVM_SCRIPT_EXECUTOR,
       CM_COMMITTEE,
     ]);
+
+    for (const module of [contracts.csm, contracts.csm0x02]) {
+      assert.equal(await client.read(module, "getResumeSinceTimestamp"), PAUSE_INFINITELY, `Pause of ${module.label}`);
+      await checkRoleMembers(client, module.address, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
+    }
+    const [, topUpQueueLimit] = await client.read(contracts.csm0x02, "getTopUpQueue");
+    assert.equal(topUpQueueLimit, CSM0X02_TOP_UP_QUEUE_LIMIT);
+    await checkRoleMembers(client, CSM0X02, MANAGE_TOP_UP_QUEUE_ROLE, []);
 
     for (const target of [
       NEW_VALIDATOR_EXIT_DELAY_VERIFIER,

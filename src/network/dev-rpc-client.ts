@@ -1,4 +1,5 @@
 import {
+  Account,
   Address,
   Chain,
   CustomTransport,
@@ -9,11 +10,14 @@ import {
   TestClient,
   WalletClient,
 } from "viem";
-import { RpcClient } from "./rpc-client";
+import { RpcClient, TransactionData } from "./rpc-client";
 import { HexStrPrefixed } from "../common/bytes";
 import { errorMessage } from "../common/errors";
 
 type DevTestClientMode = "hardhat" | "anvil";
+
+// EIP-7825
+const TRANSACTION_GAS_CAP = 16_777_216n;
 
 type PublicTestWalletClient = PublicClient<HttpTransport | CustomTransport, Chain | undefined, undefined> &
   WalletClient<HttpTransport | CustomTransport, Chain | undefined, undefined> &
@@ -21,6 +25,18 @@ type PublicTestWalletClient = PublicClient<HttpTransport | CustomTransport, Chai
 
 export class DevRpcClient extends RpcClient {
   #testClientPromise: Promise<PublicTestWalletClient> | null = null;
+
+  protected override async estimateGasWithMargin(from: Address | Account, transaction: TransactionData) {
+    try {
+      return await super.estimateGasWithMargin(from, transaction);
+    } catch (error) {
+      // the Hardhat node starts its search at three times the used gas and rejects this probe when it exceeds the cap
+      if (!errorMessage(error).includes("is greater than the cap")) {
+        throw error;
+      }
+      return TRANSACTION_GAS_CAP;
+    }
+  }
 
   /**
    * Mine `blocks` blocks. When mining more than one block, `interval`

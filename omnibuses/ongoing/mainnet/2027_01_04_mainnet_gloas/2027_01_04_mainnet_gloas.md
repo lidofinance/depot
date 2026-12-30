@@ -2,11 +2,11 @@
 
 ## Omnibus Description
 
-Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) and for [LIP-46](https://github.com/lidofinance/lido-improvement-proposals/blob/6b8c931eed1b03766a007db2c8aa77f6fef8c2df/LIPS/lip-46.md) (PQ material registration for staking modules). Items, order and titles of the LIP-43 part follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8, since the StakingRouter max top-up per block is not changed on mainnet, item 1.5, which installs the WithdrawalVault implementation of LIP-46, and the execution window of item 1.59, which is 14:00-23:00 instead of 06:00-23:00 UTC. The title of item 1 also names the PQ material registration, the consolidation changes and the dismissal of the MEV-Boost Relay Allowed List manager. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Items 1.5 and 1.50-1.54 are the LIP-46 part. The new WithdrawalVault implementation carries the changes of both LIPs, and item 1.5 also calls `finalizeUpgrade_v4`: the function has no caller check, so it runs in the same call as the upgrade. The roles of the PQ contracts are granted at their deployment. The vote does not set the address of the EIP-8483 registration contract: the Curated Module committee sets it once after the vote, and until then every PQ request reverts. Items 1.55-1.58 are not part of either LIP. Item 1.55 lets the Curated Module Committee allow consolidation pairs on ConsolidationMigrator itself, next to Easy Track; it already can disallow them. Items 1.56-1.58 double both numbers of the request limit of the new ConsolidationGateway, which LIP-43 leaves unchanged: the maximum from 2900 to 5800 requests and the restore rate from 1 to 2 requests every 30 seconds. Item 1.49 and items 2-4 are not part of either LIP: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
+Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) and for [LIP-46](https://github.com/lidofinance/lido-improvement-proposals/blob/6b8c931eed1b03766a007db2c8aa77f6fef8c2df/LIPS/lip-46.md) (PQ material registration for staking modules). Items, order and titles of the LIP-43 part follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8, since the StakingRouter max top-up per block is not changed on mainnet, item 1.5, which installs the WithdrawalVault implementation of LIP-46, and the execution window of item 1.68, which is 14:00-23:00 instead of 06:00-23:00 UTC. The title of item 1 also names the PQ material registration, the consolidation changes, the CSM pauses and the dismissal of the MEV-Boost Relay Allowed List manager. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Items 1.5 and 1.50-1.54 are the LIP-46 part. The new WithdrawalVault implementation carries the changes of both LIPs, and item 1.5 also calls `finalizeUpgrade_v4`: the function has no caller check, so it runs in the same call as the upgrade. The roles of the PQ contracts are granted at their deployment. The vote does not set the address of the EIP-8483 registration contract: the Curated Module committee sets it once after the vote, and until then every PQ request reverts. Items 1.55-1.67 follow the [Core Staking PQAI plan](https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/10). Item 1.55 lets the Curated Module Committee allow consolidation pairs on ConsolidationMigrator itself, next to Easy Track; it already can disallow them. Items 1.56-1.58 double the restore rate of the request limit of the new ConsolidationGateway from 1 to 2 requests every 30 seconds and keep its maximum of 2900; LIP-43 leaves the limit unchanged. Items 1.59-1.64 pause CSM and CSM 0x02 indefinitely, which stops new node operators and key uploads. Items 1.65-1.67 raise the top-up queue limit of CSM 0x02 from 32 to 255, the largest value the module accepts. Item 1.49 and items 2-4 are not part of either LIP: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
 
 <!-- OMNIBUS_DESCRIPTION -->
 
-1. Submit the Gloas upgrade, the PQ material registration, the consolidation changes and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance
+1. Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the CSM pauses and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance
 
    1.1. Upgrade LidoLocator implementation
    1.2. Upgrade PredepositGuarantee implementation
@@ -64,9 +64,18 @@ Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) a
    1.54. Register the Curated Module v2 PQConsolidationAdapter on CircuitBreaker
    1.55. Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee
    1.56. Grant CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway to Aragon Agent
-   1.57. Set the request limit on the new ConsolidationGateway: max 5800, 2 per 30 seconds
+   1.57. Set the request limit on the new ConsolidationGateway: max 2900, 2 per 30 seconds
    1.58. Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent
-   1.59. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
+   1.59. Grant PAUSE_ROLE on CSM to Aragon Agent
+   1.60. Pause CSM indefinitely
+   1.61. Revoke PAUSE_ROLE on CSM from Aragon Agent
+   1.62. Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent
+   1.63. Pause CSM 0x02 indefinitely
+   1.64. Revoke PAUSE_ROLE on CSM 0x02 from Aragon Agent
+   1.65. Grant MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 to Aragon Agent
+   1.66. Set the top-up queue limit on CSM 0x02 to 255
+   1.67. Revoke MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 from Aragon Agent
+   1.68. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
 
 2. Remove AddMEVBoostRelays EVM script factory 0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60 from Easy Track
 3. Remove RemoveMEVBoostRelays EVM script factory 0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306 from Easy Track
@@ -74,7 +83,7 @@ Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) a
 
 <!-- OMNIBUS_DESCRIPTION -->
 
-Items 1.1-1.49 are the 49 calls of one Aragon Agent forward and items 1.50-1.58 the 9 calls of a second one, in this order. Item 1.59 is a separate call of the same proposal, made directly by the Dual Governance executor. Items 2-4 are direct calls of Aragon Voting, outside the Dual Governance proposal: they take effect when the vote is enacted.
+Items 1.1-1.49 are the 49 calls of one Aragon Agent forward and items 1.50-1.67 the 18 calls of a second one, in this order. Item 1.68 is a separate call of the same proposal, made directly by the Dual Governance executor. Items 2-4 are direct calls of Aragon Voting, outside the Dual Governance proposal: they take effect when the vote is enacted.
 
 ## Dual Governance Proposal Descriptions
 
@@ -83,7 +92,7 @@ Items 1.1-1.49 are the 49 calls of one Aragon Agent forward and items 1.50-1.58 
 ### Item 1
 
 ```text
-Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); double the request limit of ConsolidationGateway and let the Curated Module Committee allow consolidation pairs; dismiss the manager of the MEV-Boost Relay Allowed List
+Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); pause CSM and CSM 0x02 indefinitely and raise the top-up queue limit of CSM 0x02; double the restore rate of the ConsolidationGateway request limit and let the Curated Module Committee allow consolidation pairs; dismiss the manager of the MEV-Boost Relay Allowed List
 ```
 
 <!-- DG_PROPOSAL_DESCRIPTIONS -->
@@ -205,8 +214,10 @@ The addresses the fork test reads or impersonates; the vote does not call them.
 | `PQ_DATA_LENGTH`, `PQ_SIGNATURE_LENGTH` (test only)                            | `80`, `2264` bytes                              | WithdrawalVaultEIP7685 of lidofinance/core#2078, from EIP-8483                                                                                                                |
 | `TIME_WINDOW_FROM`, `TIME_WINDOW_TO`                                           | `14 * 3600`, `23 * 3600` seconds of the UTC day | chosen for mainnet; the Hoodi vote has 06:00-23:00 UTC                                                                                                                        |
 | `SECOND_OPINION_ORACLE`                                                        | zero address                                    | `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`                                                                                                                              |
-| `CONSOLIDATION_MAX_REQUESTS_LIMIT`                                             | `5800` (previous `2900`)                        | chosen for mainnet: twice the limit of the current ConsolidationGateway                                                                                                       |
-| `CONSOLIDATION_REQUESTS_PER_FRAME`, `CONSOLIDATION_FRAME_DURATION_IN_SEC`      | `2` (previous `1`), `30` seconds (unchanged)    | chosen for mainnet: twice the restore rate of the current ConsolidationGateway                                                                                                |
+| `CONSOLIDATION_MAX_REQUESTS_LIMIT`                                             | `2900` (unchanged)                              | the maximum of the current ConsolidationGateway                                                                                                                               |
+| `CONSOLIDATION_REQUESTS_PER_FRAME`, `CONSOLIDATION_FRAME_DURATION_IN_SEC`      | `2` (previous `1`), `30` seconds (unchanged)    | https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/10: from 2,880 to 5,760 requests a day                                                                           |
+| `PAUSE_INFINITELY`                                                             | `type(uint256).max`                             | the constant of the same name in CSModule; https://research.lido.fi/t/lido-core-staking-pqai-plan/12348                                                                       |
+| `CSM0X02_TOP_UP_QUEUE_LIMIT`                                                   | `255` (previous `32`)                           | https://research.lido.fi/t/lido-core-staking-pqai-plan/12348                                                                                                                  |
 
 `setOracleReportLimits` receives this `LimitsList`, in the ABI order. The unchanged fields are the current mainnet values, read from `getOracleReportLimits()` of `ORACLE_REPORT_SANITY_CHECKER` at mainnet block 26677742; the three changed ones are marked and are the values of LIP-43 (https://github.com/lidofinance/lido-improvement-proposals/blob/b3d98d4142b5c2fa47dd3c1498ba348169a0e73f/LIPS/lip-43.md#L345-L347):
 
@@ -229,11 +240,13 @@ The addresses the fork test reads or impersonates; the vote does not call them.
 | `exitedValidatorEthAmountLimit`         | `32`                |
 | `externalPendingBalanceCapEth`          | `300`               |
 
+Execute only while CSM and CSM 0x02 are not paused: items 1.60 and 1.63 revert on a paused module, and the whole proposal with them.
+
 Execute only when no oracle has a report in progress: for AccountingOracle, ValidatorsExitBusOracle and the three FeeOracles, the report of the latest reference slot is processed, including all AccountingOracle extra-data chunks. The daily window only checks time. Reference slots that fall inside or right before the window: ValidatorsExitBusOracle at 16:48:11 and 21:36:11 UTC every day, the CSM FeeOracle at 13:36:11 UTC on 2027-01-18, and the Curated Module v2 FeeOracle at 13:29:47 UTC on 2027-01-25.
 
 ## Interfaces and ABIs
 
-This vote adds `IConsolidationGatewayGloas`, generated from the ABI already in `abi/ConsolidationGatewayGloas.abi.ts`, and the `ConsolidationRequestsLimitSet` event helper. It also adds `IWithdrawalVault` and updates `abi/WithdrawalVault.abi.ts`. The last two come from the WithdrawalVault implementation of lidofinance/core#2078 (commit `c46001b9683ae1148ceac1a7ac4f7d7db8f3212f`), whose artifact was saved as `interfaces/WithdrawalVault.json`:
+This vote adds `IConsolidationGatewayGloas`, generated from the ABI already in `abi/ConsolidationGatewayGloas.abi.ts`, and the event helpers for `ConsolidationRequestsLimitSet` and for `Paused` and `TopUpQueueLimitSet` of CSM. It also adds `IWithdrawalVault` and updates `abi/WithdrawalVault.abi.ts`. The last two come from the WithdrawalVault implementation of lidofinance/core#2078 (commit `c46001b9683ae1148ceac1a7ac4f7d7db8f3212f`), whose artifact was saved as `interfaces/WithdrawalVault.json`:
 
 ```bash
 npm run abi:sync -- WithdrawalVault --from-file interfaces/WithdrawalVault.json
@@ -241,7 +254,7 @@ npm run abi:sync -- WithdrawalVault --from-file interfaces/WithdrawalVault.json
 
 The rest is already in the repository.
 
-- `IWithdrawalsManagerProxy` (item 1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`; `IWithdrawalVault` (item 1.5, `finalizeUpgrade_v4()`); `IConsolidationGatewayGloas` (item 1.57, `setConsolidationRequestLimit(uint256,uint256,uint256)`).
+- `IWithdrawalsManagerProxy` (item 1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`; `IWithdrawalVault` (item 1.5, `finalizeUpgrade_v4()`); `IConsolidationGatewayGloas` (item 1.57, `setConsolidationRequestLimit(uint256,uint256,uint256)`); `ICSModule` (items 1.60 and 1.63, `pauseFor(uint256)`, and item 1.66, `setTopUpQueueLimit(uint256)`) and `abi/CSModule.abi.ts`.
 - Reads of the fork test: `AccessControlEnumerable`, `IPausable`, `ConsolidationGateway`, `ConsolidationGatewayGloas`, `ConsolidationBus`, `WithdrawalVault`. The getters of the redeployed and replaced contracts that the fork test reads (`GLOAS_SLOT`, `WITHDRAWAL_CREDENTIALS` and the constructor values it compares between old and new) are declared in the test itself, as are the methods of the PQ adapters, of the staking modules and of ConsolidationMigrator that it calls.
 - Event ABI of the base oracle event helper (`src/omnibuses/expected-events/base-oracle.ts`): `BaseOracle`.
 - Reads of the acceptance suites: `TopUpGatewayGloas`, `ConsolidationGatewayGloas`.

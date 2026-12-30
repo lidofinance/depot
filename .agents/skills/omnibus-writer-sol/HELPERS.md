@@ -235,6 +235,17 @@ The module helpers match the supplied values but leave each event's final sender
 | --------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `ev.consolidationGateway.requestLimitSet(gateway, input)` | `{ maxRequests: bigint, requestsPerFrame: bigint, frameDurationInSec: bigint }` | `ConsolidationRequestsLimitSet(maxConsolidationRequestsLimit, consolidationsPerFrame, frameDurationInSec)` |
 
+### CSM
+
+[CSM event helpers](../../../src/omnibuses/expected-events/cs-module.ts) accept a typed CSModule contract handle, for CSM or CSM 0x02:
+
+| Event helper                                    | Input                              | Expected domain event                                         |
+| ----------------------------------------------- | ---------------------------------- | ------------------------------------------------------------- |
+| `ev.csModule.paused(module, input)`             | `{ duration: bigint }`             | `Paused(duration)`, the maximum uint256 for an infinite pause |
+| `ev.csModule.topUpQueueLimitSet(module, input)` | `{ limit: bigint, nonce: bigint }` | `TopUpQueueLimitSet(limit)`, then `NonceChanged(nonce)`       |
+
+`nonce` is the module nonce after the call: read `getNonce()` before the execution and add one.
+
 ### Time constraints
 
 [Time constraints event helpers](../../../src/omnibuses/expected-events/time-constraints.ts) accept a typed TimeConstraints contract handle:

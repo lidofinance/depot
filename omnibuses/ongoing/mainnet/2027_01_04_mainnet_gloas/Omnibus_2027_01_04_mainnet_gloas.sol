@@ -5,6 +5,7 @@ import {OmnibusBase} from "contracts/OmnibusBase.sol";
 import {ICircuitBreaker} from "contracts/interfaces/ICircuitBreaker.sol";
 import {IConsolidationGatewayGloas} from "contracts/interfaces/IConsolidationGatewayGloas.sol";
 import {ICSFeeOracle} from "contracts/interfaces/ICSFeeOracle.sol";
+import {ICSModule} from "contracts/interfaces/ICSModule.sol";
 import {IAccountingOracle} from "contracts/interfaces/IAccountingOracle.sol";
 import {IMEVBoostRelayAllowedList} from "contracts/interfaces/IMEVBoostRelayAllowedList.sol";
 import {IOracleReportSanityChecker} from "contracts/interfaces/IOracleReportSanityChecker.sol";
@@ -104,6 +105,8 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     bytes32 public constant MANAGE_CONSENSUS_VERSION_ROLE = keccak256("MANAGE_CONSENSUS_VERSION_ROLE");
     bytes32 public constant ALLOW_PAIR_ROLE = keccak256("ALLOW_PAIR_ROLE");
     bytes32 public constant CONSOLIDATION_LIMIT_MANAGER_ROLE = keccak256("CONSOLIDATION_LIMIT_MANAGER_ROLE");
+    bytes32 public constant PAUSE_ROLE = keccak256("PAUSE_ROLE");
+    bytes32 public constant MANAGE_TOP_UP_QUEUE_ROLE = keccak256("MANAGE_TOP_UP_QUEUE_ROLE");
 
     uint256 public constant ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7;
     uint256 public constant VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION = 6;
@@ -123,16 +126,19 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
 
     address public constant SECOND_OPINION_ORACLE = address(0);
 
-    uint256 public constant CONSOLIDATION_MAX_REQUESTS_LIMIT = 5_800;
+    uint256 public constant CONSOLIDATION_MAX_REQUESTS_LIMIT = 2_900;
     uint256 public constant CONSOLIDATION_REQUESTS_PER_FRAME = 2;
     uint256 public constant CONSOLIDATION_FRAME_DURATION_IN_SEC = 30;
+
+    uint256 public constant PAUSE_INFINITELY = type(uint256).max;
+    uint256 public constant CSM0X02_TOP_UP_QUEUE_LIMIT = 255;
 
     uint256 public constant VOTE_ITEMS_COUNT = 4;
 
     string public constant ITEM_TITLE =
-        "Submit the Gloas upgrade, the PQ material registration, the consolidation changes and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
+        "Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the CSM pauses and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
     string internal constant DG_PROPOSAL_METADATA =
-        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); double the request limit of ConsolidationGateway and let the Curated Module Committee allow consolidation pairs; dismiss the manager of the MEV-Boost Relay Allowed List";
+        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); pause CSM and CSM 0x02 indefinitely and raise the top-up queue limit of CSM 0x02; double the restore rate of the ConsolidationGateway request limit and let the Curated Module Committee allow consolidation pairs; dismiss the manager of the MEV-Boost Relay Allowed List";
 
     constructor() OmnibusBase(VOTING) {}
 
@@ -469,9 +475,9 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                             )
                     )
                     .forward(
-                        "Forward the PQ registration and consolidation calls through Aragon Agent",
+                        "Forward the PQ registration, consolidation and CSM calls through Aragon Agent",
                         AGENT,
-                        ForwardedCallsBuilderUtils.create(9)
+                        ForwardedCallsBuilderUtils.create(18)
                             .directCall(
                                 "Register PQRequestGateway on CircuitBreaker",
                                 CIRCUIT_BREAKER,
@@ -524,7 +530,7 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                                 AGENT
                             )
                             .directCall(
-                                "Set the request limit on the new ConsolidationGateway: max 5800, 2 per 30 seconds",
+                                "Set the request limit on the new ConsolidationGateway: max 2900, 2 per 30 seconds",
                                 NEW_CONSOLIDATION_GATEWAY,
                                 abi.encodeCall(
                                     IConsolidationGatewayGloas.setConsolidationRequestLimit,
@@ -539,6 +545,35 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                                 "Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent",
                                 NEW_CONSOLIDATION_GATEWAY,
                                 CONSOLIDATION_LIMIT_MANAGER_ROLE,
+                                AGENT
+                            )
+                            .grantRole("Grant PAUSE_ROLE on CSM to Aragon Agent", CSM, PAUSE_ROLE, AGENT)
+                            .directCall(
+                                "Pause CSM indefinitely", CSM, abi.encodeCall(ICSModule.pauseFor, (PAUSE_INFINITELY))
+                            )
+                            .revokeRole("Revoke PAUSE_ROLE on CSM from Aragon Agent", CSM, PAUSE_ROLE, AGENT)
+                            .grantRole("Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent", CSM0X02, PAUSE_ROLE, AGENT)
+                            .directCall(
+                                "Pause CSM 0x02 indefinitely",
+                                CSM0X02,
+                                abi.encodeCall(ICSModule.pauseFor, (PAUSE_INFINITELY))
+                            )
+                            .revokeRole("Revoke PAUSE_ROLE on CSM 0x02 from Aragon Agent", CSM0X02, PAUSE_ROLE, AGENT)
+                            .grantRole(
+                                "Grant MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 to Aragon Agent",
+                                CSM0X02,
+                                MANAGE_TOP_UP_QUEUE_ROLE,
+                                AGENT
+                            )
+                            .directCall(
+                                "Set the top-up queue limit on CSM 0x02 to 255",
+                                CSM0X02,
+                                abi.encodeCall(ICSModule.setTopUpQueueLimit, (CSM0X02_TOP_UP_QUEUE_LIMIT))
+                            )
+                            .revokeRole(
+                                "Revoke MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 from Aragon Agent",
+                                CSM0X02,
+                                MANAGE_TOP_UP_QUEUE_ROLE,
                                 AGENT
                             )
                     )

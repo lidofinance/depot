@@ -50,7 +50,7 @@ export interface WriteContractOptions {
   maxPriorityFeePerGas?: bigint;
 }
 
-interface TransactionData {
+export interface TransactionData {
   to?: Address;
   data: Hex;
   gas?: bigint;
@@ -119,7 +119,7 @@ export class RpcClient {
     const abi: Abi = c.abi;
     const encodedFunctionName: string = functionName;
     const data = encodeFunctionData({ abi, functionName: encodedFunctionName, args: args as unknown[] });
-    const gas = await this.#estimateGasWithMargin(options.from, { to: c.address, data });
+    const gas = await this.estimateGasWithMargin(options.from, { to: c.address, data });
 
     if (isLocalAccount(options.from)) {
       return this.#signAndSend(options.from, { to: c.address, data, gas }, options);
@@ -177,7 +177,7 @@ export class RpcClient {
     return this.#networkName;
   }
 
-  async #estimateGasWithMargin(from: Address | Account, { to, data }: TransactionData): Promise<bigint> {
+  protected async estimateGasWithMargin(from: Address | Account, { to, data }: TransactionData): Promise<bigint> {
     const estimate = await this.viemClient.estimateGas({ account: from, to, data });
     return estimate + (estimate * GAS_LIMIT_MARGIN_PERCENT) / 100n;
   }
