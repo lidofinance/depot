@@ -39,6 +39,11 @@ export function isRevertedWith(error: unknown, expected: Hex): boolean {
   return revertData(error) === expected;
 }
 
+/** For a custom error whose arguments the test cannot know, such as `LimitExceeded(uint256,uint256)`. */
+export function isRevertedWithCustomError(error: unknown, signature: string): boolean {
+  return revertData(error)?.slice(0, 10) === slice(keccak256(stringToHex(signature)), 0, 4);
+}
+
 export async function expectRevert(action: Promise<unknown>, expected: Hex, message?: string): Promise<void> {
   await rejects(action, (error: unknown) => isRevertedWith(error, expected), message);
 }

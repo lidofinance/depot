@@ -59,6 +59,7 @@ import { createTaskRegistry, lazy } from "./define-task";
 import { runAcceptance } from "./sub-tasks/acceptance";
 import { withAnvilFork } from "./sub-tasks/anvil-fork";
 import { REPO_BRANCHES, runRepoTests, SUITE_NETWORKS } from "./sub-tasks/containers";
+import { resumeStakingModules } from "./sub-tasks/resume-staking-modules";
 import { runSnapshots } from "./sub-tasks/snapshot";
 import { uploadDescription } from "./sub-tasks/upload-description";
 
@@ -73,6 +74,7 @@ export const omnibusTaskDeps = {
   askVotingOutcome: prompt.editable,
   assertNodeOnRealChain,
   createRpcClient,
+  resumeStakingModules,
   runSnapshots,
   startAragonVote,
   uploadDescription,
@@ -1194,6 +1196,7 @@ async function applyPreviousOmnibuses(
   if (foreign) {
     throw new KnownError(`Omnibus "${foreign.name}" targets ${foreign.network}, not ${omnibus.network}`);
   }
+  await omnibusTaskDeps.resumeStakingModules(client);
   // passing a vote warps its vote time and would close launched votes still waiting for yeas
   for (const { voteId } of [...previous, omnibus]) {
     if (voteId !== undefined) {

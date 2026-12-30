@@ -16,7 +16,7 @@ import { contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { expectedEvents as ev, Omnibus } from "@/src/omnibuses";
 import { ProposalStatus } from "@/src/omnibuses/dual-governance";
-import { isRevertedWith } from "@/test/protocol/helpers/reverts";
+import { isRevertedWith, isRevertedWithCustomError } from "@/test/protocol/helpers/reverts";
 
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 
@@ -309,8 +309,12 @@ export default Omnibus.create({
       CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT_MANAGER_ROLE,
       [],
     );
-    await rejects(checkExitsAtIzar(client), /ExitedEthAmountPerDayLimitExceeded/);
-    await rejects(checkConsolidationsAtIzar(client), /IncorrectTotalModuleValidatorsBalanceIncrease/);
+    await rejects(checkExitsAtIzar(client), (error: unknown) =>
+      isRevertedWithCustomError(error, "ExitedEthAmountPerDayLimitExceeded(uint256,uint256)"),
+    );
+    await rejects(checkConsolidationsAtIzar(client), (error: unknown) =>
+      isRevertedWithCustomError(error, "IncorrectTotalModuleValidatorsBalanceIncrease(uint256,uint256)"),
+    );
 
     await checkTiebreakerBlockers(client, [
       WITHDRAWAL_QUEUE,
@@ -431,7 +435,7 @@ export default Omnibus.create({
     const abovePartialLimit = COMMITTEE_PARTIAL_WITHDRAWALS_LIMIT.maxLimit + 1n;
     await rejects(
       simulateWithdrawals(client, CM_COMMITTEE, [{ ...PARTIAL_WITHDRAWAL, amount: abovePartialLimit }]),
-      /PwrLimitExceeded/,
+      (error: unknown) => isRevertedWithCustomError(error, "PwrLimitExceeded(uint256,uint256)"),
     );
     for (const caller of [STRANGER, VALIDATORS_EXIT_BUS_ORACLE] as const) {
       await rejects(
