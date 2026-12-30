@@ -23,7 +23,7 @@ const vaultAbi = parseAbi([
 const configurations = {
   mainnet: {
     vault: "0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f",
-    implementation: "0x0000000000000000000000000000000000000000", // TODO: NEW_WITHDRAWAL_VAULT_IMPLEMENTATION
+    implementation: "0x0FdaA49fa1EE9718B37f0573BA37c90B0b2bEE2f",
     version: 4n,
     finalizer: "finalizeUpgrade_v4",
     admin: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",

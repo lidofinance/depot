@@ -2,7 +2,7 @@
 
 ## Omnibus Description
 
-Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) and for [LIP-46](https://github.com/lidofinance/lido-improvement-proposals/blob/6b8c931eed1b03766a007db2c8aa77f6fef8c2df/LIPS/lip-46.md) (PQ material registration for staking modules). Items, order and titles of the LIP-43 part follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8, since the StakingRouter max top-up per block is not changed on mainnet, item 1.5, which installs the WithdrawalVault implementation of LIP-46, and the execution window of item 1.68, which is 14:00-23:00 instead of 06:00-23:00 UTC. The title of item 1 also names the PQ material registration, the consolidation changes, the CSM pauses and the dismissal of the MEV-Boost Relay Allowed List manager. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Items 1.5 and 1.50-1.54 are the LIP-46 part. The new WithdrawalVault implementation carries the changes of both LIPs, and item 1.5 also calls `finalizeUpgrade_v4`: the function has no caller check, so it runs in the same call as the upgrade. The roles of the PQ contracts are granted at their deployment. The vote does not set the address of the EIP-8483 registration contract: the Curated Module committee sets it once after the vote, and until then every PQ request reverts. Items 1.55-1.67 follow the [Core Staking PQAI plan](https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/10). Item 1.55 lets the Curated Module Committee allow consolidation pairs on ConsolidationMigrator itself, next to Easy Track; it already can disallow them. Items 1.56-1.58 double the restore rate of the request limit of the new ConsolidationGateway from 1 to 2 requests every 30 seconds and keep its maximum of 2900; LIP-43 leaves the limit unchanged. Items 1.59-1.64 pause CSM and CSM 0x02 indefinitely, which stops new node operators and key uploads. Items 1.65-1.67 raise the top-up queue limit of CSM 0x02 from 32 to 255, the largest value the module accepts. Item 1.49 and items 2-4 are not part of either LIP: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
+Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) and for [LIP-46](https://github.com/lidofinance/lido-improvement-proposals/blob/6b8c931eed1b03766a007db2c8aa77f6fef8c2df/LIPS/lip-46.md) (PQ material registration for staking modules). Items, order and titles of the LIP-43 part follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8, since the StakingRouter max top-up per block is not changed on mainnet, item 1.5, which installs the WithdrawalVault implementation of LIP-46, and the execution window of item 1.69, which is 14:00-23:00 instead of 06:00-23:00 UTC. The title of item 1 also names the PQ material registration, the consolidation changes, the CSM pauses and the dismissal of the MEV-Boost Relay Allowed List manager. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Item 1.5 is the LIP-46 part. The new WithdrawalVault implementation carries the changes of both LIPs, and the item also calls `finalizeUpgrade_v4`: the function has no caller check, so it runs in the same call as the upgrade. The roles of the PQ contracts are granted at their deployment. Only the Curated Module Committee pauses and resumes these contracts, so the vote does not register them on CircuitBreaker. The vote does not set the address of the EIP-8483 registration contract: the Curated Module committee sets it once after the vote, and until then every PQ request reverts. Items 1.50-1.68 follow the [Core Staking PQAI plan](https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/10). Item 1.50 lets the Curated Module Committee allow consolidation pairs on ConsolidationMigrator itself, next to Easy Track; it already can disallow them. Items 1.51-1.53 double the restore rate of the request limit of the new ConsolidationGateway from 1 to 2 requests every 30 seconds and keep its maximum of 2900; LIP-43 leaves the limit unchanged. Items 1.54-1.65 pause CSM and CSM 0x02 indefinitely, which stops new node operators and key uploads. The CSM Committee already [paused both modules](https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/12) through CircuitBreaker for 21 days on 2026-12-30. A paused module rejects a new pause, so the vote resumes each module and pauses it again in the same transaction. Items 1.66-1.68 raise the top-up queue limit of CSM 0x02 from 32 to 255, the largest value the module accepts. Item 1.49 and items 2-4 are not part of either LIP: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
 
 <!-- OMNIBUS_DESCRIPTION -->
 
@@ -57,25 +57,26 @@ Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) a
    1.47. Set the Curated Module v2 FeeOracle consensus version to 5
    1.48. Revoke MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle from Aragon Agent
    1.49. Dismiss the manager of the MEV-Boost Relay Allowed List
-   1.50. Register PQRequestGateway on CircuitBreaker
-   1.51. Register the CSM PQRegistrationAdapter on CircuitBreaker
-   1.52. Register the CSM 0x02 PQRegistrationAdapter on CircuitBreaker
-   1.53. Register the Curated Module v2 PQRegistrationAdapter on CircuitBreaker
-   1.54. Register the Curated Module v2 PQConsolidationAdapter on CircuitBreaker
-   1.55. Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee
-   1.56. Grant CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway to Aragon Agent
-   1.57. Set the request limit on the new ConsolidationGateway: max 2900, 2 per 30 seconds
-   1.58. Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent
-   1.59. Grant PAUSE_ROLE on CSM to Aragon Agent
-   1.60. Pause CSM indefinitely
-   1.61. Revoke PAUSE_ROLE on CSM from Aragon Agent
-   1.62. Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent
-   1.63. Pause CSM 0x02 indefinitely
-   1.64. Revoke PAUSE_ROLE on CSM 0x02 from Aragon Agent
-   1.65. Grant MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 to Aragon Agent
-   1.66. Set the top-up queue limit on CSM 0x02 to 255
-   1.67. Revoke MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 from Aragon Agent
-   1.68. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
+   1.50. Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee
+   1.51. Grant CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway to Aragon Agent
+   1.52. Set the request limit on the new ConsolidationGateway: max 2900, 2 per 30 seconds
+   1.53. Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent
+   1.54. Grant RESUME_ROLE on CSM to Aragon Agent
+   1.55. Resume CSM
+   1.56. Revoke RESUME_ROLE on CSM from Aragon Agent
+   1.57. Grant PAUSE_ROLE on CSM to Aragon Agent
+   1.58. Pause CSM indefinitely
+   1.59. Revoke PAUSE_ROLE on CSM from Aragon Agent
+   1.60. Grant RESUME_ROLE on CSM 0x02 to Aragon Agent
+   1.61. Resume CSM 0x02
+   1.62. Revoke RESUME_ROLE on CSM 0x02 from Aragon Agent
+   1.63. Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent
+   1.64. Pause CSM 0x02 indefinitely
+   1.65. Revoke PAUSE_ROLE on CSM 0x02 from Aragon Agent
+   1.66. Grant MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 to Aragon Agent
+   1.67. Set the top-up queue limit on CSM 0x02 to 255
+   1.68. Revoke MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 from Aragon Agent
+   1.69. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
 
 2. Remove AddMEVBoostRelays EVM script factory 0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60 from Easy Track
 3. Remove RemoveMEVBoostRelays EVM script factory 0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306 from Easy Track
@@ -83,7 +84,7 @@ Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) a
 
 <!-- OMNIBUS_DESCRIPTION -->
 
-Items 1.1-1.49 are the 49 calls of one Aragon Agent forward and items 1.50-1.67 the 18 calls of a second one, in this order. Item 1.68 is a separate call of the same proposal, made directly by the Dual Governance executor. Items 2-4 are direct calls of Aragon Voting, outside the Dual Governance proposal: they take effect when the vote is enacted.
+Items 1.1-1.49 are the 49 calls of one Aragon Agent forward and items 1.50-1.68 the 19 calls of a second one, in this order. Item 1.69 is a separate call of the same proposal, made directly by the Dual Governance executor. Items 2-4 are direct calls of Aragon Voting, outside the Dual Governance proposal: they take effect when the vote is enacted.
 
 ## Dual Governance Proposal Descriptions
 
@@ -99,7 +100,7 @@ Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware ver
 
 ## Addresses
 
-Each address is a named constant in the vote files that use it: `VOTING` and `DUAL_GOVERNANCE` only in `Omnibus_2027_01_04_mainnet_gloas.sol`, those under "Used by the fork test only" only in `2027_01_04_mainnet_gloas.ts`, and all the others in both. The source of each address is the mainnet page of [docs.lido.fi deployed contracts](https://docs.lido.fi/deployed-contracts/). The `NEW_*` contracts are not listed there before the vote: their sources are the deployment artifacts linked below.
+Each address is a named constant in the vote files that use it: `VOTING` and `DUAL_GOVERNANCE` only in `Omnibus_2027_01_04_mainnet_gloas.sol`, those under "Used by the fork test only" only in `2027_01_04_mainnet_gloas.ts`, and all the others in both. The source of each address is the mainnet page of [docs.lido.fi deployed contracts](https://docs.lido.fi/deployed-contracts/). The `NEW_*` and PQ contracts are not listed there before the vote: their sources are the deployment artifacts linked below.
 
 ### Governance and infrastructure
 
@@ -130,7 +131,7 @@ Each address is a named constant in the vote files that use it: `VOTING` and `DU
 | Constant                                  | Address                                      | Source                                                                                                        |
 | ----------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `CIRCUIT_BREAKER`                         | `0x6019CB557978296BA3C08a7B73225C0975DFB2F7` | docs.lido.fi/deployed-contracts                                                                               |
-| `CIRCUIT_BREAKER_COMMITTEE`               | `0x8772E3a2D86B9347A2688f9bc1808A6d8917760C` | pauser of the old ConsolidationGateway and of the PQ contracts, docs.lido.fi/deployed-contracts               |
+| `CIRCUIT_BREAKER_COMMITTEE`               | `0x8772E3a2D86B9347A2688f9bc1808A6d8917760C` | pauser of the old ConsolidationGateway, docs.lido.fi/deployed-contracts                                       |
 | `PREDEPOSIT_GUARANTEE`                    | `0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3` | docs.lido.fi/deployed-contracts                                                                               |
 | `TOP_UP_GATEWAY`                          | `0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374` | docs.lido.fi/deployed-contracts                                                                               |
 | `CONSOLIDATION_BUS`                       | `0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8` | docs.lido.fi/deployed-contracts                                                                               |
@@ -142,7 +143,7 @@ Each address is a named constant in the vote files that use it: `VOTING` and `DU
 | `NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION` | `0x8F35bE9658D4c1cfa3DcA3FE5A1A4531E82d2bb7` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L783  |
 | `NEW_TOP_UP_GATEWAY_IMPLEMENTATION`       | `0xD306d1139ADd7f695C78472b9a6cefd9C09E6840` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L883  |
 | `NEW_CONSOLIDATION_BUS_IMPLEMENTATION`    | `0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L289  |
-| `NEW_WITHDRAWAL_VAULT_IMPLEMENTATION`     | `TODO`                                       | Not deployed on mainnet yet                                                                                   |
+| `NEW_WITHDRAWAL_VAULT_IMPLEMENTATION`     | `0x0FdaA49fa1EE9718B37f0573BA37c90B0b2bEE2f` | https://github.com/lidofinance/core/blob/bae22e6adb0e0ed3d8b452dd535e51a8d363aa6c/deployed-mainnet.json#L1375 |
 | `NEW_VALIDATOR_EXIT_DELAY_VERIFIER`       | `0xAd928b8753B35357907C092f21d27aCC0709045E` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L1176 |
 | `NEW_CONSOLIDATION_GATEWAY`               | `0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba` | https://github.com/lidofinance/core/blob/da96e7561f759e29ef882371af438b3ec70cb4f4/deployed-mainnet.json#L295  |
 
@@ -175,29 +176,24 @@ Each address is a named constant in the vote files that use it: `VOTING` and `DU
 | `CM_COMMITTEE`       | `0x2570e0b22AD904501dfB0d49575991ACB801dD91` | Curated Module committee, pauser of the old CM v2 Verifier, docs.lido.fi/deployed-contracts                                                     |
 | `NEW_CM_V2_VERIFIER` | `0x3eBBbab64306dea773d430A2934edeb1B353b203` | https://github.com/lidofinance/staking-modules/blob/cfbb5ee6c92bad9f23a85c4217e0f60d7c507bbe/artifacts/mainnet/curated/deploy-mainnet.json#L624 |
 
-### PQ material registration (LIP-46)
-
-| Constant                          | Address | Source                      |
-| --------------------------------- | ------- | --------------------------- |
-| `PQ_REQUEST_GATEWAY`              | `TODO`  | Not deployed on mainnet yet |
-| `CSM_PQ_REGISTRATION_ADAPTER`     | `TODO`  | Not deployed on mainnet yet |
-| `CSM0X02_PQ_REGISTRATION_ADAPTER` | `TODO`  | Not deployed on mainnet yet |
-| `CM_V2_PQ_REGISTRATION_ADAPTER`   | `TODO`  | Not deployed on mainnet yet |
-| `CM_V2_PQ_CONSOLIDATION_ADAPTER`  | `TODO`  | Not deployed on mainnet yet |
-
 ### Used by the fork test only
 
 The addresses the fork test reads or impersonates; the vote does not call them.
 
-| Constant                          | Address                                      | Source                                      |
-| --------------------------------- | -------------------------------------------- | ------------------------------------------- |
-| `EMERGENCY_PROTECTED_TIMELOCK`    | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | docs.lido.fi/deployed-contracts             |
-| `ADMIN_EXECUTOR`                  | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | docs.lido.fi/deployed-contracts             |
-| `RESEAL_MANAGER`                  | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | docs.lido.fi/deployed-contracts             |
-| `ORACLE_DAEMON_CONFIG`            | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | docs.lido.fi/deployed-contracts             |
-| `EASY_TRACK_EVM_SCRIPT_EXECUTOR`  | `0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977` | docs.lido.fi/deployed-contracts             |
-| `RELAY_MAINTENANCE_COMMITTEE`     | `0x98be4a407Bff0c125e25fBE9Eb1165504349c37d` | docs.lido.fi/multisigs/committees           |
-| `EXAMPLE_PQ_REGISTRATION_REQUEST` | `0x000000000000000000000000000000000000dEaD` | an example value, not the EIP-8483 contract |
+| Constant                          | Address                                      | Source                                                                                                       |
+| --------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `EMERGENCY_PROTECTED_TIMELOCK`    | `0xCE0425301C85c5Ea2A0873A2dEe44d78E02D2316` | docs.lido.fi/deployed-contracts                                                                              |
+| `ADMIN_EXECUTOR`                  | `0x23E0B465633FF5178808F4A75186E2F2F9537021` | docs.lido.fi/deployed-contracts                                                                              |
+| `RESEAL_MANAGER`                  | `0x7914b5a1539b97Bd0bbd155757F25FD79A522d24` | docs.lido.fi/deployed-contracts                                                                              |
+| `ORACLE_DAEMON_CONFIG`            | `0xbf05A929c3D7885a6aeAd833a992dA6E5ac23b09` | docs.lido.fi/deployed-contracts                                                                              |
+| `EASY_TRACK_EVM_SCRIPT_EXECUTOR`  | `0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977` | docs.lido.fi/deployed-contracts                                                                              |
+| `RELAY_MAINTENANCE_COMMITTEE`     | `0x98be4a407Bff0c125e25fBE9Eb1165504349c37d` | docs.lido.fi/multisigs/committees                                                                            |
+| `PQ_REQUEST_GATEWAY`              | `0x27e10d20847755C5e36f3f61bA49eb60614091E1` | https://github.com/lidofinance/core/blob/bae22e6adb0e0ed3d8b452dd535e51a8d363aa6c/deployed-mainnet.json#L812 |
+| `CSM_PQ_REGISTRATION_ADAPTER`     | `0xa1694871bD8A3CbA418f49BB87E3036612d25790` | https://github.com/lidofinance/core/blob/bae22e6adb0e0ed3d8b452dd535e51a8d363aa6c/deployed-mainnet.json#L792 |
+| `CSM0X02_PQ_REGISTRATION_ADAPTER` | `0x9487e67f33F72B153A8b0093D85C0B34b04d4804` | https://github.com/lidofinance/core/blob/bae22e6adb0e0ed3d8b452dd535e51a8d363aa6c/deployed-mainnet.json#L802 |
+| `CM_V2_PQ_REGISTRATION_ADAPTER`   | `0xdDECFD30E40D44Eceb2F12049a0d9B724B541F0A` | https://github.com/lidofinance/core/blob/bae22e6adb0e0ed3d8b452dd535e51a8d363aa6c/deployed-mainnet.json#L782 |
+| `CM_V2_PQ_CONSOLIDATION_ADAPTER`  | `0x9440c96AB3336E1eFff876E91a875065501C2F40` | https://github.com/lidofinance/core/blob/bae22e6adb0e0ed3d8b452dd535e51a8d363aa6c/deployed-mainnet.json#L773 |
+| `EXAMPLE_PQ_REGISTRATION_REQUEST` | `0x000000000000000000000000000000000000dEaD` | an example value, not the EIP-8483 contract                                                                  |
 
 ## Values
 
@@ -240,13 +236,13 @@ The addresses the fork test reads or impersonates; the vote does not call them.
 | `exitedValidatorEthAmountLimit`         | `32`                |
 | `externalPendingBalanceCapEth`          | `300`               |
 
-Execute only while CSM and CSM 0x02 are not paused: items 1.60 and 1.63 revert on a paused module, and the whole proposal with them.
+Execute only while CSM and CSM 0x02 are paused: items 1.55 and 1.61 revert on a module that is not paused, and the whole proposal with them. The current pause of both modules ends at 2027-01-20 12:16:11 UTC, so the last execution window is 2027-01-19, 14:00-23:00 UTC.
 
 Execute only when no oracle has a report in progress: for AccountingOracle, ValidatorsExitBusOracle and the three FeeOracles, the report of the latest reference slot is processed, including all AccountingOracle extra-data chunks. The daily window only checks time. Reference slots that fall inside or right before the window: ValidatorsExitBusOracle at 16:48:11 and 21:36:11 UTC every day, the CSM FeeOracle at 13:36:11 UTC on 2027-01-18, and the Curated Module v2 FeeOracle at 13:29:47 UTC on 2027-01-25.
 
 ## Interfaces and ABIs
 
-This vote adds `IConsolidationGatewayGloas`, generated from the ABI already in `abi/ConsolidationGatewayGloas.abi.ts`, and the event helpers for `ConsolidationRequestsLimitSet` and for `Paused` and `TopUpQueueLimitSet` of CSM. It also adds `IWithdrawalVault` and updates `abi/WithdrawalVault.abi.ts`. The last two come from the WithdrawalVault implementation of lidofinance/core#2078 (commit `c46001b9683ae1148ceac1a7ac4f7d7db8f3212f`), whose artifact was saved as `interfaces/WithdrawalVault.json`:
+This vote adds `IConsolidationGatewayGloas`, generated from the ABI already in `abi/ConsolidationGatewayGloas.abi.ts`, and the event helpers for `ConsolidationRequestsLimitSet` and for `Paused`, `Resumed` and `TopUpQueueLimitSet` of CSM. It also adds `IWithdrawalVault` and updates `abi/WithdrawalVault.abi.ts`. The last two come from the WithdrawalVault implementation of lidofinance/core#2078 (commit `c46001b9683ae1148ceac1a7ac4f7d7db8f3212f`), whose artifact was saved as `interfaces/WithdrawalVault.json`:
 
 ```bash
 npm run abi:sync -- WithdrawalVault --from-file interfaces/WithdrawalVault.json
@@ -254,7 +250,7 @@ npm run abi:sync -- WithdrawalVault --from-file interfaces/WithdrawalVault.json
 
 The rest is already in the repository.
 
-- `IWithdrawalsManagerProxy` (item 1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`; `IWithdrawalVault` (item 1.5, `finalizeUpgrade_v4()`); `IConsolidationGatewayGloas` (item 1.57, `setConsolidationRequestLimit(uint256,uint256,uint256)`); `ICSModule` (items 1.60 and 1.63, `pauseFor(uint256)`, and item 1.66, `setTopUpQueueLimit(uint256)`) and `abi/CSModule.abi.ts`.
+- `IWithdrawalsManagerProxy` (item 1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`; `IWithdrawalVault` (item 1.5, `finalizeUpgrade_v4()`); `IConsolidationGatewayGloas` (item 1.52, `setConsolidationRequestLimit(uint256,uint256,uint256)`); `ICSModule` (items 1.55 and 1.61, `resume()`, items 1.58 and 1.64, `pauseFor(uint256)`, and item 1.67, `setTopUpQueueLimit(uint256)`) and `abi/CSModule.abi.ts`.
 - Reads of the fork test: `AccessControlEnumerable`, `IPausable`, `ConsolidationGateway`, `ConsolidationGatewayGloas`, `ConsolidationBus`, `WithdrawalVault`. The getters of the redeployed and replaced contracts that the fork test reads (`GLOAS_SLOT`, `WITHDRAWAL_CREDENTIALS` and the constructor values it compares between old and new) are declared in the test itself, as are the methods of the PQ adapters, of the staking modules and of ConsolidationMigrator that it calls.
 - Event ABI of the base oracle event helper (`src/omnibuses/expected-events/base-oracle.ts`): `BaseOracle`.
 - Reads of the acceptance suites: `TopUpGatewayGloas`, `ConsolidationGatewayGloas`.

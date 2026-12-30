@@ -26,23 +26,21 @@ const pqAbi = parseAbi([
   "error AccessControlUnauthorizedAccount(address account, bytes32 neededRole)",
 ]);
 
-// The expected wiring and roles are the ones of LIP-46
+// The expected wiring and roles are the ones of the mainnet deployment
 const mainnet = {
   withdrawalVault: "0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f",
   locator: "0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb",
   agent: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
-  resealManager: "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24",
-  circuitBreaker: "0x6019CB557978296BA3C08a7B73225C0975DFB2F7",
   circuitBreakerCommittee: "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C",
   curatedModuleCommittee: "0x2570e0b22AD904501dfB0d49575991ACB801dD91",
   csm: "0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F",
   csm0x02: "0x792Cd25e4aE3578375031FB55e048E163A804F7B",
   curatedModuleV2: "0xDa5F930cE326EB5205085D66c72A4E79d60cB8C1",
-  gateway: "0x0000000000000000000000000000000000000000", // TODO: PQ_REQUEST_GATEWAY
-  csmRegistrationAdapter: "0x0000000000000000000000000000000000000000", // TODO: CSM_PQ_REGISTRATION_ADAPTER
-  csm0x02RegistrationAdapter: "0x0000000000000000000000000000000000000000", // TODO: CSM0X02_PQ_REGISTRATION_ADAPTER
-  curatedModuleV2RegistrationAdapter: "0x0000000000000000000000000000000000000000", // TODO: CM_V2_PQ_REGISTRATION_ADAPTER
-  curatedModuleV2ConsolidationAdapter: "0x0000000000000000000000000000000000000000", // TODO: CM_V2_PQ_CONSOLIDATION_ADAPTER
+  gateway: "0x27e10d20847755C5e36f3f61bA49eb60614091E1",
+  csmRegistrationAdapter: "0xa1694871bD8A3CbA418f49BB87E3036612d25790",
+  csm0x02RegistrationAdapter: "0x9487e67f33F72B153A8b0093D85C0B34b04d4804",
+  curatedModuleV2RegistrationAdapter: "0xdDECFD30E40D44Eceb2F12049a0d9B724B541F0A",
+  curatedModuleV2ConsolidationAdapter: "0x9440c96AB3336E1eFff876E91a875065501C2F40",
 } as const;
 const registrationAdapters = [
   [mainnet.csmRegistrationAdapter, mainnet.csm, 32],
@@ -54,8 +52,8 @@ const stranger = "0x000000000000000000000000000000000000bEEF";
 const roleId = (name: string) => (name === "DEFAULT_ADMIN_ROLE" ? zeroHash : keccak256(toHex(name)));
 const commonRoles = [
   ["DEFAULT_ADMIN_ROLE", [mainnet.agent]],
-  ["PausableUntilWithRoles.PauseRole", [mainnet.circuitBreaker, mainnet.curatedModuleCommittee, mainnet.resealManager]],
-  ["PausableUntilWithRoles.ResumeRole", [mainnet.agent, mainnet.resealManager]],
+  ["PausableUntilWithRoles.PauseRole", [mainnet.curatedModuleCommittee]],
+  ["PausableUntilWithRoles.ResumeRole", [mainnet.curatedModuleCommittee]],
 ] as const;
 
 function unauthorized(role: string): (error: unknown) => boolean {

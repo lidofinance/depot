@@ -133,7 +133,7 @@ jobs:
     env:
       ETH_MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
       # --after executes the vote at the block's time of day, and the vote allows execution only at 14:00-23:00 UTC: pick a block mined at 14:00-22:30
-      EXAMPLE_FORK_BLOCK: "26693700"
+      EXAMPLE_FORK_BLOCK: "26744100"
 
     steps:
       - name: Checkout depot repository

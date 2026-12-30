@@ -47,19 +47,12 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     address public constant NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION = 0x8F35bE9658D4c1cfa3DcA3FE5A1A4531E82d2bb7;
     address public constant NEW_TOP_UP_GATEWAY_IMPLEMENTATION = 0xD306d1139ADd7f695C78472b9a6cefd9C09E6840;
     address public constant NEW_CONSOLIDATION_BUS_IMPLEMENTATION = 0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F;
-    address public constant NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = address(0); // TODO: not deployed on mainnet yet
+    address public constant NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = 0x0FdaA49fa1EE9718B37f0573BA37c90B0b2bEE2f;
     address public constant NEW_VALIDATOR_EXIT_DELAY_VERIFIER = 0xAd928b8753B35357907C092f21d27aCC0709045E;
     address public constant NEW_CONSOLIDATION_GATEWAY = 0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba;
     address public constant NEW_CSM_VERIFIER = 0x8F54FaEEc3801c20Dc04ab8380E9dfd01f68c96F;
     address public constant NEW_CSM0X02_VERIFIER = 0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54;
     address public constant NEW_CM_V2_VERIFIER = 0x3eBBbab64306dea773d430A2934edeb1B353b203;
-
-    // TODO: not deployed on mainnet yet
-    address public constant PQ_REQUEST_GATEWAY = address(0);
-    address public constant CSM_PQ_REGISTRATION_ADAPTER = address(0);
-    address public constant CSM0X02_PQ_REGISTRATION_ADAPTER = address(0);
-    address public constant CM_V2_PQ_REGISTRATION_ADAPTER = address(0);
-    address public constant CM_V2_PQ_CONSOLIDATION_ADAPTER = address(0);
 
     address public constant LIDO_LOCATOR = 0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb;
     address public constant STAKING_ROUTER = 0xFdDf38947aFB03C621C71b06C9C70bce73f12999;
@@ -106,6 +99,7 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     bytes32 public constant ALLOW_PAIR_ROLE = keccak256("ALLOW_PAIR_ROLE");
     bytes32 public constant CONSOLIDATION_LIMIT_MANAGER_ROLE = keccak256("CONSOLIDATION_LIMIT_MANAGER_ROLE");
     bytes32 public constant PAUSE_ROLE = keccak256("PAUSE_ROLE");
+    bytes32 public constant RESUME_ROLE = keccak256("RESUME_ROLE");
     bytes32 public constant MANAGE_TOP_UP_QUEUE_ROLE = keccak256("MANAGE_TOP_UP_QUEUE_ROLE");
 
     uint256 public constant ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7;
@@ -475,48 +469,9 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                             )
                     )
                     .forward(
-                        "Forward the PQ registration, consolidation and CSM calls through Aragon Agent",
+                        "Forward the consolidation and CSM calls through Aragon Agent",
                         AGENT,
-                        ForwardedCallsBuilderUtils.create(18)
-                            .directCall(
-                                "Register PQRequestGateway on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(
-                                    ICircuitBreaker.registerPauser, (PQ_REQUEST_GATEWAY, CIRCUIT_BREAKER_COMMITTEE)
-                                )
-                            )
-                            .directCall(
-                                "Register the CSM PQRegistrationAdapter on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(
-                                    ICircuitBreaker.registerPauser,
-                                    (CSM_PQ_REGISTRATION_ADAPTER, CIRCUIT_BREAKER_COMMITTEE)
-                                )
-                            )
-                            .directCall(
-                                "Register the CSM 0x02 PQRegistrationAdapter on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(
-                                    ICircuitBreaker.registerPauser,
-                                    (CSM0X02_PQ_REGISTRATION_ADAPTER, CIRCUIT_BREAKER_COMMITTEE)
-                                )
-                            )
-                            .directCall(
-                                "Register the Curated Module v2 PQRegistrationAdapter on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(
-                                    ICircuitBreaker.registerPauser,
-                                    (CM_V2_PQ_REGISTRATION_ADAPTER, CIRCUIT_BREAKER_COMMITTEE)
-                                )
-                            )
-                            .directCall(
-                                "Register the Curated Module v2 PQConsolidationAdapter on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(
-                                    ICircuitBreaker.registerPauser,
-                                    (CM_V2_PQ_CONSOLIDATION_ADAPTER, CIRCUIT_BREAKER_COMMITTEE)
-                                )
-                            )
+                        ForwardedCallsBuilderUtils.create(19)
                             .grantRole(
                                 "Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee",
                                 CONSOLIDATION_MIGRATOR,
@@ -547,11 +502,17 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                                 CONSOLIDATION_LIMIT_MANAGER_ROLE,
                                 AGENT
                             )
+                            .grantRole("Grant RESUME_ROLE on CSM to Aragon Agent", CSM, RESUME_ROLE, AGENT)
+                            .directCall("Resume CSM", CSM, abi.encodeCall(ICSModule.resume, ()))
+                            .revokeRole("Revoke RESUME_ROLE on CSM from Aragon Agent", CSM, RESUME_ROLE, AGENT)
                             .grantRole("Grant PAUSE_ROLE on CSM to Aragon Agent", CSM, PAUSE_ROLE, AGENT)
                             .directCall(
                                 "Pause CSM indefinitely", CSM, abi.encodeCall(ICSModule.pauseFor, (PAUSE_INFINITELY))
                             )
                             .revokeRole("Revoke PAUSE_ROLE on CSM from Aragon Agent", CSM, PAUSE_ROLE, AGENT)
+                            .grantRole("Grant RESUME_ROLE on CSM 0x02 to Aragon Agent", CSM0X02, RESUME_ROLE, AGENT)
+                            .directCall("Resume CSM 0x02", CSM0X02, abi.encodeCall(ICSModule.resume, ()))
+                            .revokeRole("Revoke RESUME_ROLE on CSM 0x02 from Aragon Agent", CSM0X02, RESUME_ROLE, AGENT)
                             .grantRole("Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent", CSM0X02, PAUSE_ROLE, AGENT)
                             .directCall(
                                 "Pause CSM 0x02 indefinitely",

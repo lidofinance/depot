@@ -54,26 +54,18 @@ const NEW_LIDO_LOCATOR_IMPLEMENTATION = "0x9bDF9DaDcB30F603a7AAbc9Da94B00E1274c6
 const NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION = "0x8F35bE9658D4c1cfa3DcA3FE5A1A4531E82d2bb7";
 const NEW_TOP_UP_GATEWAY_IMPLEMENTATION = "0xD306d1139ADd7f695C78472b9a6cefd9C09E6840";
 const NEW_CONSOLIDATION_BUS_IMPLEMENTATION = "0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F";
-const NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = "0x0000000000000000000000000000000000000000"; // TODO: not deployed on mainnet yet
+const NEW_WITHDRAWAL_VAULT_IMPLEMENTATION = "0x0FdaA49fa1EE9718B37f0573BA37c90B0b2bEE2f";
 const NEW_VALIDATOR_EXIT_DELAY_VERIFIER = "0xAd928b8753B35357907C092f21d27aCC0709045E";
 const NEW_CONSOLIDATION_GATEWAY = "0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba";
 const NEW_CSM_VERIFIER = "0x8F54FaEEc3801c20Dc04ab8380E9dfd01f68c96F";
 const NEW_CSM0X02_VERIFIER = "0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54";
 const NEW_CM_V2_VERIFIER = "0x3eBBbab64306dea773d430A2934edeb1B353b203";
 
-// TODO: not deployed on mainnet yet
-const PQ_REQUEST_GATEWAY = "0x0000000000000000000000000000000000000000";
-const CSM_PQ_REGISTRATION_ADAPTER = "0x0000000000000000000000000000000000000000";
-const CSM0X02_PQ_REGISTRATION_ADAPTER = "0x0000000000000000000000000000000000000000";
-const CM_V2_PQ_REGISTRATION_ADAPTER = "0x0000000000000000000000000000000000000000";
-const CM_V2_PQ_CONSOLIDATION_ADAPTER = "0x0000000000000000000000000000000000000000";
-const PQ_PAUSABLES = [
-  ["PQRequestGateway", PQ_REQUEST_GATEWAY],
-  ["CSM PQRegistrationAdapter", CSM_PQ_REGISTRATION_ADAPTER],
-  ["CSM 0x02 PQRegistrationAdapter", CSM0X02_PQ_REGISTRATION_ADAPTER],
-  ["CM v2 PQRegistrationAdapter", CM_V2_PQ_REGISTRATION_ADAPTER],
-  ["CM v2 PQConsolidationAdapter", CM_V2_PQ_CONSOLIDATION_ADAPTER],
-] as const;
+const PQ_REQUEST_GATEWAY = "0x27e10d20847755C5e36f3f61bA49eb60614091E1";
+const CSM_PQ_REGISTRATION_ADAPTER = "0xa1694871bD8A3CbA418f49BB87E3036612d25790";
+const CSM0X02_PQ_REGISTRATION_ADAPTER = "0x9487e67f33F72B153A8b0093D85C0B34b04d4804";
+const CM_V2_PQ_REGISTRATION_ADAPTER = "0xdDECFD30E40D44Eceb2F12049a0d9B724B541F0A";
+const CM_V2_PQ_CONSOLIDATION_ADAPTER = "0x9440c96AB3336E1eFff876E91a875065501C2F40";
 
 const LIDO_LOCATOR = "0xC1d0b3DE6792Bf6b4b37EccdcC24e45978Cfd2Eb";
 const STAKING_ROUTER = "0xFdDf38947aFB03C621C71b06C9C70bce73f12999";
@@ -408,25 +400,21 @@ async function checkCommitteePausesOnlyNewPausable(
     oldPausable,
     newPausable,
     committee,
-  }: { name: string; oldPausable?: Address } & Record<"newPausable" | "committee", Address>,
+  }: { name: string } & Record<"oldPausable" | "newPausable" | "committee", Address>,
 ) {
   await client.withSnapshot(async () => {
     await client.impersonate(committee, 10n ** 18n);
     try {
-      if (oldPausable) {
-        await rejects(
-          client.simulate(contracts.circuitBreaker, "pause", [oldPausable], { from: committee }),
-          (error: unknown) => isRevertedWith(error, SENDER_NOT_PAUSER_REVERT),
-          `${name}: the old pausable is still pausable by its committee`,
-        );
-      }
+      await rejects(
+        client.simulate(contracts.circuitBreaker, "pause", [oldPausable], { from: committee }),
+        (error: unknown) => isRevertedWith(error, SENDER_NOT_PAUSER_REVERT),
+        `${name}: the old pausable is still pausable by its committee`,
+      );
 
       assert.isFalse(await isPaused(client, newPausable), `New ${name} is paused`);
       await client.write(contracts.circuitBreaker, "pause", [newPausable], { from: committee });
       assert.isTrue(await isPaused(client, newPausable), `New ${name} is not paused by CircuitBreaker`);
-      if (oldPausable) {
-        assert.isFalse(await isPaused(client, oldPausable), `Old ${name} is paused`);
-      }
+      assert.isFalse(await isPaused(client, oldPausable), `Old ${name} is paused`);
     } finally {
       await client.stopImpersonating(committee);
     }
@@ -694,7 +682,12 @@ export default Omnibus.create({
     );
     for (const module of [contracts.csm, contracts.csm0x02]) {
       await checkRoleMembers(client, module.address, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
-      await simulateCreateNodeOperator(client, module);
+      await checkRoleMembers(client, module.address, RESUME_ROLE, [RESEAL_MANAGER]);
+      assert.isTrue(await isPaused(client, module.address), `${module.label} is not paused`);
+      assert.isTrue(
+        (await client.read(module, "getResumeSinceTimestamp")) < PAUSE_INFINITELY,
+        `${module.label} is already paused indefinitely`,
+      );
     }
     await checkRoleMembers(client, CSM0X02, MANAGE_TOP_UP_QUEUE_ROLE, []);
     const csm0x02NonceBefore = await client.read(contracts.csm0x02, "getNonce");
@@ -723,10 +716,6 @@ export default Omnibus.create({
     }
     assert.equal(await client.read(newWithdrawalVault, "PQ_REQUEST_GATEWAY"), PQ_REQUEST_GATEWAY);
     assert.equal(await client.read(newWithdrawalVault, "PQ_REGISTRATION_REQUEST_SETTER"), CM_COMMITTEE);
-    for (const [name, pausable] of PQ_PAUSABLES) {
-      assert.isFalse(await isPaused(client, pausable), `${name} is paused`);
-      assert.equal(await getPauser(client, pausable), ZERO_ADDRESS, `Pauser of ${name}`);
-    }
 
     assert.equal(
       await client.read(contract(PredepositGuarantee_ABI, NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION), "DEPOSIT_DOMAIN"),
@@ -1120,62 +1109,65 @@ export default Omnibus.create({
       ev.mevBoostRelayAllowedList.managerChanged(relayAllowedList, { newManager: ZERO_ADDRESS }),
     ]);
     proposal.call(1, [
-      // 1.50-1.54
-      ...PQ_PAUSABLES.map(([, pausable]) => [
-        ...ev.circuitBreaker.pauserSet(circuitBreaker, {
-          pausable,
-          previousPauser: ZERO_ADDRESS,
-          newPauser: CIRCUIT_BREAKER_COMMITTEE,
-        }),
-        ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CIRCUIT_BREAKER_COMMITTEE }),
-      ]),
-      // 1.55
+      // 1.50
       ev.accessControl.roleGranted(contracts.consolidationMigrator, {
         role: ALLOW_PAIR_ROLE,
         to: CM_COMMITTEE,
         sender: AGENT,
       }),
-      // 1.56
+      // 1.51
       ev.accessControl.roleGranted(newConsolidationGateway, {
         role: CONSOLIDATION_LIMIT_MANAGER_ROLE,
         to: AGENT,
         sender: AGENT,
       }),
-      // 1.57
+      // 1.52
       ev.consolidationGateway.requestLimitSet(newConsolidationGateway, {
         maxRequests: CONSOLIDATION_MAX_REQUESTS_LIMIT,
         requestsPerFrame: CONSOLIDATION_REQUESTS_PER_FRAME,
         frameDurationInSec: CONSOLIDATION_FRAME_DURATION_IN_SEC,
       }),
-      // 1.58
+      // 1.53
       ev.accessControl.roleRevoked(newConsolidationGateway, {
         role: CONSOLIDATION_LIMIT_MANAGER_ROLE,
         from: AGENT,
         sender: AGENT,
       }),
-      // 1.59
+      // 1.54
+      ev.accessControl.roleGranted(contracts.csm, { role: RESUME_ROLE, to: AGENT, sender: AGENT }),
+      // 1.55
+      ev.csModule.resumed(contracts.csm),
+      // 1.56
+      ev.accessControl.roleRevoked(contracts.csm, { role: RESUME_ROLE, from: AGENT, sender: AGENT }),
+      // 1.57
       ev.accessControl.roleGranted(contracts.csm, { role: PAUSE_ROLE, to: AGENT, sender: AGENT }),
-      // 1.60
+      // 1.58
       ev.csModule.paused(contracts.csm, { duration: PAUSE_INFINITELY }),
-      // 1.61
+      // 1.59
       ev.accessControl.roleRevoked(contracts.csm, { role: PAUSE_ROLE, from: AGENT, sender: AGENT }),
+      // 1.60
+      ev.accessControl.roleGranted(contracts.csm0x02, { role: RESUME_ROLE, to: AGENT, sender: AGENT }),
+      // 1.61
+      ev.csModule.resumed(contracts.csm0x02),
       // 1.62
-      ev.accessControl.roleGranted(contracts.csm0x02, { role: PAUSE_ROLE, to: AGENT, sender: AGENT }),
+      ev.accessControl.roleRevoked(contracts.csm0x02, { role: RESUME_ROLE, from: AGENT, sender: AGENT }),
       // 1.63
-      ev.csModule.paused(contracts.csm0x02, { duration: PAUSE_INFINITELY }),
+      ev.accessControl.roleGranted(contracts.csm0x02, { role: PAUSE_ROLE, to: AGENT, sender: AGENT }),
       // 1.64
-      ev.accessControl.roleRevoked(contracts.csm0x02, { role: PAUSE_ROLE, from: AGENT, sender: AGENT }),
+      ev.csModule.paused(contracts.csm0x02, { duration: PAUSE_INFINITELY }),
       // 1.65
-      ev.accessControl.roleGranted(contracts.csm0x02, { role: MANAGE_TOP_UP_QUEUE_ROLE, to: AGENT, sender: AGENT }),
+      ev.accessControl.roleRevoked(contracts.csm0x02, { role: PAUSE_ROLE, from: AGENT, sender: AGENT }),
       // 1.66
+      ev.accessControl.roleGranted(contracts.csm0x02, { role: MANAGE_TOP_UP_QUEUE_ROLE, to: AGENT, sender: AGENT }),
+      // 1.67
       ev.csModule.topUpQueueLimitSet(contracts.csm0x02, {
         limit: CSM0X02_TOP_UP_QUEUE_LIMIT,
         nonce: csm0x02NonceBefore + 1n,
       }),
-      // 1.67
+      // 1.68
       ev.accessControl.roleRevoked(contracts.csm0x02, { role: MANAGE_TOP_UP_QUEUE_ROLE, from: AGENT, sender: AGENT }),
     ]);
-    // 1.68
+    // 1.69
     proposal.call(
       2,
       ev.timeConstraints.timeWithinDayTimeChecked(contracts.timeConstraints, {
@@ -1292,6 +1284,7 @@ export default Omnibus.create({
     for (const module of [contracts.csm, contracts.csm0x02]) {
       assert.equal(await client.read(module, "getResumeSinceTimestamp"), PAUSE_INFINITELY, `Pause of ${module.label}`);
       await checkRoleMembers(client, module.address, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
+      await checkRoleMembers(client, module.address, RESUME_ROLE, [RESEAL_MANAGER]);
     }
     const [, topUpQueueLimit] = await client.read(contracts.csm0x02, "getTopUpQueue");
     assert.equal(topUpQueueLimit, CSM0X02_TOP_UP_QUEUE_LIMIT);
@@ -1440,14 +1433,6 @@ export default Omnibus.create({
       newPausable: NEW_CM_V2_VERIFIER,
       committee: CM_COMMITTEE,
     });
-    for (const [name, pausable] of PQ_PAUSABLES) {
-      assert.equal(await getPauser(client, pausable), CIRCUIT_BREAKER_COMMITTEE, `Pauser of ${name}`);
-      await checkCommitteePausesOnlyNewPausable(client, {
-        name,
-        newPausable: pausable,
-        committee: CIRCUIT_BREAKER_COMMITTEE,
-      });
-    }
 
     await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
