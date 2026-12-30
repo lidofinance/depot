@@ -10,8 +10,10 @@ import easyTrack from "./easy-track";
 import finance from "./finance";
 import hashConsensus from "./hash-consensus";
 import kernel from "./kernel";
+import lido from "./lido";
 import mevBoostRelayAllowedList from "./mev-boost-relay-allowed-list";
 import nodeOperators from "./node-operators";
+import operatorGrid from "./operator-grid";
 import oracleReportSanityChecker from "./oracle-report-sanity-checker";
 import proxy from "./proxy";
 import stakingRouter from "./staking-router";
@@ -33,8 +35,10 @@ export const expectedEvents = {
   finance,
   hashConsensus,
   kernel,
+  lido,
   mevBoostRelayAllowedList,
   nodeOperators,
+  operatorGrid,
   oracleReportSanityChecker,
   proxy,
   stakingRouter,
