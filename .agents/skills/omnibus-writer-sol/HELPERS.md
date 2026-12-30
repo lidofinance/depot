@@ -242,6 +242,7 @@ The module helpers match the supplied values but leave each event's final sender
 | Event helper                                    | Input                              | Expected domain event                                         |
 | ----------------------------------------------- | ---------------------------------- | ------------------------------------------------------------- |
 | `ev.csModule.paused(module, input)`             | `{ duration: bigint }`             | `Paused(duration)`, the maximum uint256 for an infinite pause |
+| `ev.csModule.resumed(module)`                   | none                               | `Resumed()`                                                   |
 | `ev.csModule.topUpQueueLimitSet(module, input)` | `{ limit: bigint, nonce: bigint }` | `TopUpQueueLimitSet(limit)`, then `NonceChanged(nonce)`       |
 
 `nonce` is the module nonce after the call: read `getNonce()` before the execution and add one.

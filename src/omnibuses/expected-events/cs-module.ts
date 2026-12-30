@@ -9,8 +9,12 @@ function paused(module: CSModuleContract, input: { duration: bigint }): OmnibusC
   return [event(module, "Paused", [input.duration])];
 }
 
+function resumed(module: CSModuleContract): OmnibusCallEvent[] {
+  return [event(module, "Resumed", [])];
+}
+
 function topUpQueueLimitSet(module: CSModuleContract, input: { limit: bigint; nonce: bigint }): OmnibusCallEvent[] {
   return [event(module, "TopUpQueueLimitSet", [input.limit]), event(module, "NonceChanged", [input.nonce])];
 }
 
-export default { paused, topUpQueueLimitSet };
+export default { paused, resumed, topUpQueueLimitSet };
