@@ -143,6 +143,7 @@ const FACTORY_NOT_FOUND_REVERT = solidityError("EVM_SCRIPT_FACTORY_NOT_FOUND");
 
 const DEFAULT_ADMIN_ROLE = "0x0000000000000000000000000000000000000000000000000000000000000000";
 const PAUSE_ROLE = keccak256(toHex("PAUSE_ROLE"));
+const PREDEPOSIT_GUARANTEE_PAUSE_ROLE = keccak256(toHex("PausableUntilWithRoles.PauseRole"));
 const RESUME_ROLE = keccak256(toHex("RESUME_ROLE"));
 const ADD_CONSOLIDATION_REQUEST_ROLE = keccak256(toHex("ADD_CONSOLIDATION_REQUEST_ROLE"));
 const REPORT_VALIDATOR_EXITING_STATUS_ROLE = keccak256(toHex("REPORT_VALIDATOR_EXITING_STATUS_ROLE"));
@@ -196,6 +197,7 @@ const DEFAULT_TIER_UNCHANGED_PARAMS = {
   liquidityFeeBP: 650,
   reservationFeeBP: 0,
 };
+const PREDEPOSIT_AMOUNT = 10n ** 18n;
 const VAULT_CONNECT_DEPOSIT = 10n ** 18n;
 const EXTERNAL_BALANCE_LIMIT_REVERT = solidityError("EXTERNAL_BALANCE_LIMIT_EXCEEDED");
 
@@ -227,6 +229,10 @@ const NOT_PQ_REGISTRATION_REQUEST_SETTER_REVERT = encodeErrorResult({
   errorName: "NotPQRegistrationRequestSetter",
 });
 const MODULE_PAUSED_REVERT = encodeErrorResult({ abi: CSModule_ABI, errorName: "ResumedExpected" });
+const PREDEPOSIT_GUARANTEE_PAUSED_REVERT = encodeErrorResult({
+  abi: PredepositGuarantee_ABI,
+  errorName: "ResumedExpected",
+});
 const COMMITTEE_CANNOT_ALLOW_PAIR_REVERT = customError("AccessControlUnauthorizedAccount(address,bytes32)", [
   CM_COMMITTEE,
   ALLOW_PAIR_ROLE,
@@ -325,6 +331,8 @@ const contracts = {
   withdrawalVault: contract(WithdrawalVault_ABI, WITHDRAWAL_VAULT, "WithdrawalVault"),
   consolidationBus: contract(ConsolidationBus_ABI, CONSOLIDATION_BUS, "ConsolidationBus"),
   predepositGuarantee: contract(PredepositGuarantee_ABI, PREDEPOSIT_GUARANTEE, "PredepositGuarantee"),
+  // PredepositGuarantee emits the same Paused event as CSM, so the CSM event helper takes this handle
+  predepositGuaranteePausable: contract(CSModule_ABI, PREDEPOSIT_GUARANTEE, "PredepositGuarantee"),
   stakingRouter: contract(StakingRouter_ABI, STAKING_ROUTER, "StakingRouter"),
   circuitBreaker: contract(CircuitBreaker_ABI, CIRCUIT_BREAKER, "CircuitBreaker"),
   oldConsolidationGateway: contract(ConsolidationGateway_ABI, OLD_CONSOLIDATION_GATEWAY, "ConsolidationGateway"),
@@ -589,6 +597,16 @@ async function simulateRecallDebtMotion(client: DevRpcClient) {
 
 async function simulateMintExternalShares(client: DevRpcClient) {
   return client.simulate(contracts.lido, "mintExternalShares", [STVAULTS_COMMITTEE, 1n], { from: VAULT_HUB });
+}
+
+async function simulateTopUpNodeOperatorBalance(client: DevRpcClient) {
+  return client.viemClient.simulateContract({
+    ...contracts.predepositGuarantee,
+    functionName: "topUpNodeOperatorBalance",
+    args: [AGENT],
+    value: PREDEPOSIT_AMOUNT,
+    account: AGENT,
+  });
 }
 
 async function simulateConnectNewVault(client: DevRpcClient) {
@@ -967,6 +985,12 @@ export default Omnibus.create({
     );
     await simulateMintExternalShares(client);
     await simulateConnectNewVault(client);
+    assert.isFalse(await isPaused(client, PREDEPOSIT_GUARANTEE));
+    await checkRoleMembers(client, PREDEPOSIT_GUARANTEE, PREDEPOSIT_GUARANTEE_PAUSE_ROLE, [
+      CIRCUIT_BREAKER,
+      RESEAL_MANAGER,
+    ]);
+    await simulateTopUpNodeOperatorBalance(client);
 
     for (const [target, role] of [
       [ORACLE_REPORT_SANITY_CHECKER, ALL_LIMITS_MANAGER_ROLE],
@@ -1337,8 +1361,22 @@ export default Omnibus.create({
       }),
       // 1.75
       ev.accessControl.roleRevoked(contracts.operatorGrid, { role: REGISTRY_ROLE, from: AGENT, sender: AGENT }),
+      // 1.76
+      ev.accessControl.roleGranted(contracts.predepositGuarantee, {
+        role: PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
+        to: AGENT,
+        sender: AGENT,
+      }),
+      // 1.77
+      ev.csModule.paused(contracts.predepositGuaranteePausable, { duration: PAUSE_INFINITELY }),
+      // 1.78
+      ev.accessControl.roleRevoked(contracts.predepositGuarantee, {
+        role: PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
+        from: AGENT,
+        sender: AGENT,
+      }),
     ]);
-    // 1.76
+    // 1.79
     proposal.call(
       3,
       ev.timeConstraints.timeWithinDayTimeChecked(contracts.timeConstraints, {
@@ -1612,6 +1650,14 @@ export default Omnibus.create({
         error,
         customError("ShareLimitTooHigh(uint256,uint256)", [DEFAULT_TIER_SHARE_LIMIT, maxShareLimit]),
       ),
+    );
+    assert.equal(await client.read(contracts.predepositGuarantee, "getResumeSinceTimestamp"), PAUSE_INFINITELY);
+    await checkRoleMembers(client, PREDEPOSIT_GUARANTEE, PREDEPOSIT_GUARANTEE_PAUSE_ROLE, [
+      CIRCUIT_BREAKER,
+      RESEAL_MANAGER,
+    ]);
+    await rejects(simulateTopUpNodeOperatorBalance(client), (error: unknown) =>
+      isRevertedWith(error, PREDEPOSIT_GUARANTEE_PAUSED_REVERT),
     );
 
     await checkCommitteePausesOnlyNewPausable(client, {

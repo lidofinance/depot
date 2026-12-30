@@ -12,6 +12,7 @@ import {IMEVBoostRelayAllowedList} from "contracts/interfaces/IMEVBoostRelayAllo
 import {IOperatorGrid} from "contracts/interfaces/IOperatorGrid.sol";
 import {IOracleReportSanityChecker} from "contracts/interfaces/IOracleReportSanityChecker.sol";
 import {IOssifiableProxy} from "contracts/interfaces/IOssifiableProxy.sol";
+import {IPredepositGuarantee} from "contracts/interfaces/IPredepositGuarantee.sol";
 import {ITimeConstraints} from "contracts/interfaces/ITimeConstraints.sol";
 import {IValidatorsExitBusOracle} from "contracts/interfaces/IValidatorsExitBusOracle.sol";
 import {IVaultsAdapter} from "contracts/interfaces/IVaultsAdapter.sol";
@@ -122,6 +123,7 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     bytes32 internal constant STAKING_CONTROL_ROLE = keccak256("STAKING_CONTROL_ROLE");
     bytes32 internal constant REGISTRY_ROLE = keccak256("vaults.OperatorsGrid.Registry");
     bytes32 internal constant PAUSE_ROLE = keccak256("PAUSE_ROLE");
+    bytes32 internal constant PREDEPOSIT_GUARANTEE_PAUSE_ROLE = keccak256("PausableUntilWithRoles.PauseRole");
     bytes32 internal constant MANAGE_TOP_UP_QUEUE_ROLE = keccak256("MANAGE_TOP_UP_QUEUE_ROLE");
 
     uint256 internal constant ACCOUNTING_ORACLE_CONSENSUS_VERSION = 7;
@@ -165,7 +167,7 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     string internal constant ITEM_TITLE =
         "Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the CSM pauses, the stVaults sunset and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
     string internal constant DG_PROPOSAL_METADATA =
-        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); pause CSM and CSM 0x02 indefinitely and raise the top-up queue limit of CSM 0x02; double the restore rate of the ConsolidationGateway request limit and let the Curated Module Committee allow consolidation pairs; sunset stVaults: stop new stETH minting and vault connections, let the stVaults Committee recall debt through Easy Track and disconnect vaults; dismiss the manager of the MEV-Boost Relay Allowed List";
+        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); pause CSM and CSM 0x02 indefinitely and raise the top-up queue limit of CSM 0x02; double the restore rate of the ConsolidationGateway request limit and let the Curated Module Committee allow consolidation pairs; sunset stVaults: stop new stETH minting and vault connections, pause PredepositGuarantee indefinitely, let the stVaults Committee recall debt through Easy Track and disconnect vaults; dismiss the manager of the MEV-Boost Relay Allowed List";
 
     constructor() OmnibusBase(VOTING) {}
 
@@ -619,7 +621,7 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                     .forward(
                         "Forward the stVaults sunset calls through Aragon Agent",
                         AGENT,
-                        ForwardedCallsBuilderUtils.create(8)
+                        ForwardedCallsBuilderUtils.create(11)
                             .grantRole(
                                 "Grant REDEMPTION_MASTER_ROLE on VaultHub to VaultsAdapter",
                                 VAULT_HUB,
@@ -666,6 +668,23 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                                 "Revoke REGISTRY_ROLE on OperatorGrid from Aragon Agent",
                                 OPERATOR_GRID,
                                 REGISTRY_ROLE,
+                                AGENT
+                            )
+                            .grantRole(
+                                "Grant PAUSE_ROLE on PredepositGuarantee to Aragon Agent",
+                                PREDEPOSIT_GUARANTEE,
+                                PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
+                                AGENT
+                            )
+                            .directCall(
+                                "Pause PredepositGuarantee indefinitely",
+                                PREDEPOSIT_GUARANTEE,
+                                abi.encodeCall(IPredepositGuarantee.pauseFor, (PAUSE_INFINITELY))
+                            )
+                            .revokeRole(
+                                "Revoke PAUSE_ROLE on PredepositGuarantee from Aragon Agent",
+                                PREDEPOSIT_GUARANTEE,
+                                PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
                                 AGENT
                             )
                     )
