@@ -1,8 +1,9 @@
 import { assert } from "chai";
-import { parseAbi } from "viem";
+import { type Address, parseAbi } from "viem";
 import { contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { connectAcceptanceClient, getAcceptanceNetwork } from "@/test/protocol/helpers/client";
+import { isCmcWithdrawalsVoteExecuted } from "@/test/protocol/helpers/cmc-withdrawals";
 
 const circuitBreakerAbi = parseAbi([
   "function ADMIN() view returns (address)",
@@ -34,6 +35,10 @@ const mainnetPQPausables = [
   "0x0000000000000000000000000000000000000000", // TODO: CM_V2_PQ_CONSOLIDATION_ADAPTER
 ] as const;
 
+// The vote 2027_01_11_mainnet_cmc_withdrawals registers the new gateway instead of the old one, with the same pauser
+const OLD_TRIGGERABLE_WITHDRAWALS_GATEWAY = "0xDC00116a0D3E064427dA2600449cfD2566B3037B";
+const NEW_TRIGGERABLE_WITHDRAWALS_GATEWAY = "0x0000000000000000000000000000000000000000"; // TODO
+
 const configurations = {
   mainnet: {
     circuitBreaker: "0x6019CB557978296BA3C08a7B73225C0975DFB2F7",
@@ -51,7 +56,8 @@ const configurations = {
       ["0xF4bF42c6D6A0E38825785048124DBAD6c9eaaac3", "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C"],
       ["0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba", "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C"],
       ["0x3FC2C71579D80790Aaa3fc7Be8B66ac39dC57374", "0x8772E3a2D86B9347A2688f9bc1808A6d8917760C"],
-      ["0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
+      // CSM 0xdA7dE2ECdDfccC6c3AF10108Db212ACBBf9EA83F and CSM 0x02 0x792Cd25e4aE3578375031FB55e048E163A804F7B have no
+      // pauser since 2026-12-30: a pause through CircuitBreaker unregisters the pausable
       ["0x4d72BFF1BeaC69925F8Bd12526a39BAAb069e5Da", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
       ["0x4D4074628678Bd302921c20573EEa1ed38DdF7FB", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
       ["0x8F54FaEEc3801c20Dc04ab8380E9dfd01f68c96F", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
@@ -63,7 +69,6 @@ const configurations = {
       ["0x8EeFCdbD984c30E472BcbF545783D051CB5114e5", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
       ["0x3eBBbab64306dea773d430A2934edeb1B353b203", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
       ["0xe181A377A2d2BDE9A83f1474BC3DB7A412de091E", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
-      ["0x792Cd25e4aE3578375031FB55e048E163A804F7B", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
       ["0x3696dDd942A9e156F5D4728505D1b9a32dCef900", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
       ["0x0fB5EC09Cc975d8E1aF43063e51882798814f311", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
       ["0x2C76710BF900286623e4FcA9eAE6cA585Bd4CF54", "0xC52fC3081123073078698F1EAc2f1Dc7Bd71880f"],
@@ -132,9 +137,15 @@ describe("Circuit Breaker acceptance", function () {
   const circuitBreaker = contract(circuitBreakerAbi, expected.circuitBreaker);
   const pausers = [...new Set(expected.pausables.map(([, pauser]) => pauser))];
   let client: DevRpcClient;
+  let isGatewayReplaced: boolean;
+  const current = (pausable: Address) =>
+    isGatewayReplaced && pausable === OLD_TRIGGERABLE_WITHDRAWALS_GATEWAY
+      ? NEW_TRIGGERABLE_WITHDRAWALS_GATEWAY
+      : pausable;
 
   before(async function () {
     client = await connectAcceptanceClient(this, network);
+    isGatewayReplaced = await isCmcWithdrawalsVoteExecuted(client, network);
   });
 
   it("has the expected administrator, durations and bounds", async function () {
@@ -171,7 +182,7 @@ describe("Circuit Breaker acceptance", function () {
   it("has exactly the expected pausables", async function () {
     assert.sameMembers(
       (await client.read(circuitBreaker, "getPausables")).map((address) => address.toLowerCase()),
-      expected.pausables.map(([address]) => address.toLowerCase()),
+      expected.pausables.map(([address]) => current(address).toLowerCase()),
       "pausables",
     );
   });
@@ -180,7 +191,7 @@ describe("Circuit Breaker acceptance", function () {
     for (const [pausable, pauser] of expected.pausables) {
       it(`assigns ${pausable} to ${pauser}`, async function () {
         assert.equal(
-          (await client.read(circuitBreaker, "getPauser", [pausable])).toLowerCase(),
+          (await client.read(circuitBreaker, "getPauser", [current(pausable)])).toLowerCase(),
           pauser.toLowerCase(),
           "pauser",
         );
@@ -203,7 +214,7 @@ describe("Circuit Breaker acceptance", function () {
       const committee = committeePauseRoles.get(pausable);
       const expectedHolders = [expected.circuitBreaker, expected.resealManager, ...(committee ? [committee] : [])];
       it(`gives the pause role on ${pausable} exactly to its expected holders`, async function () {
-        const target = contract(accessControlAbi, pausable);
+        const target = contract(accessControlAbi, current(pausable));
         const role = await client.read(target, "PAUSE_ROLE");
         const holderCount = await client.read(target, "getRoleMemberCount", [role]);
         assert.equal(holderCount, BigInt(expectedHolders.length), "pause role count");
@@ -226,7 +237,7 @@ describe("Circuit Breaker acceptance", function () {
         ? [expected.agent, expected.resealManager]
         : [expected.resealManager];
       it(`gives the resume role on ${pausable} exactly to its expected holders`, async function () {
-        const target = contract(accessControlAbi, pausable);
+        const target = contract(accessControlAbi, current(pausable));
         const role = await client.read(target, "RESUME_ROLE");
         const holderCount = await client.read(target, "getRoleMemberCount", [role]);
         assert.equal(holderCount, BigInt(expectedHolders.length), "resume role count");

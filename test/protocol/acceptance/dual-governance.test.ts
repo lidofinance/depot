@@ -9,6 +9,7 @@ import { TimelockedGovernance_ABI } from "@/abi/TimelockedGovernance.abi";
 import { contract, type Contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { connectAcceptanceClient, getAcceptanceNetwork } from "@/test/protocol/helpers/client";
+import { isCmcWithdrawalsVoteExecuted } from "@/test/protocol/helpers/cmc-withdrawals";
 
 const configurations = {
   mainnet: {
@@ -232,16 +233,27 @@ const committeeAbi = parseAbi([
 ]);
 const resealManagerAbi = parseAbi(["function EMERGENCY_PROTECTED_TIMELOCK() view returns (address)"]);
 
+// After the vote 2027_01_11_mainnet_cmc_withdrawals
+const withdrawalBlockersAfterCmcWithdrawals = [
+  "0x889edC2eDab5f40e902b864aD4d7AdE8E412F9B1",
+  "0x0De4Ea0184c2ad0BacA7183356Aea5B8d5Bf5c6e",
+  "0x0000000000000000000000000000000000000000", // TODO: NEW_TRIGGERABLE_WITHDRAWALS_GATEWAY
+] as const;
+
 describe("DualGovernance acceptance", function () {
   let client: DevRpcClient;
   let expected: (typeof configurations)[keyof typeof configurations];
   let dualGovernance: Contract<typeof DualGovernance_ABI>;
+  let withdrawalBlockers: readonly string[];
 
   before(async function () {
     const network = getAcceptanceNetwork(this);
     client = await connectAcceptanceClient(this, network);
     expected = configurations[network];
     dualGovernance = contract(DualGovernance_ABI, expected.dualGovernance);
+    withdrawalBlockers = (await isCmcWithdrawalsVoteExecuted(client, network))
+      ? withdrawalBlockersAfterCmcWithdrawals
+      : expected.withdrawalBlockers;
   });
 
   it("has the expected governance configuration, proposer and signalling escrow", async function () {
@@ -273,7 +285,7 @@ describe("DualGovernance acceptance", function () {
     assert.equal(details.tiebreakerActivationTimeout, expected.tiebreakerActivationTimeout);
     assert.deepEqual(
       details.sealableWithdrawalBlockers.map((address) => address.toLowerCase()),
-      expected.withdrawalBlockers.map((address) => address.toLowerCase()),
+      withdrawalBlockers.map((address) => address.toLowerCase()),
     );
     assert.lengthOf(await client.read(dualGovernance, "getProposers"), expected.proposersCount);
     assert.equal(

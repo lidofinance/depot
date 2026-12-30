@@ -3,7 +3,8 @@ import { contract, type Contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { connectAcceptanceClient, getAcceptanceNetwork } from "@/test/protocol/helpers/client";
 import { getGovernanceContracts } from "@/src/omnibuses/governance-contracts";
-import { zeroAddress } from "viem";
+import { isCmcWithdrawalsVoteExecuted } from "@/test/protocol/helpers/cmc-withdrawals";
+import { type Address, zeroAddress } from "viem";
 import { OracleReportSanityChecker_ABI } from "@/abi/OracleReportSanityChecker.abi";
 
 const configurations = {
@@ -51,16 +52,26 @@ const configurations = {
   },
 } as const;
 
+// Covers the consolidations and exits that one report carries at the Izar hard fork
+const CONSOLIDATION_LIMIT_AFTER_CMC_WITHDRAWALS = 3500000n;
+
 describe("OracleReportSanityChecker acceptance", function () {
   let client: DevRpcClient;
   let checker: Contract<typeof OracleReportSanityChecker_ABI>;
-  let expected: (typeof configurations)[keyof typeof configurations];
+  let expected: { checker: Address; limits: Record<string, bigint> };
   let governance: ReturnType<typeof getGovernanceContracts>;
 
   before(async function () {
     const network = getAcceptanceNetwork(this);
     client = await connectAcceptanceClient(this, network);
     expected = configurations[network];
+    if (await isCmcWithdrawalsVoteExecuted(client, network)) {
+      const limits = {
+        ...expected.limits,
+        consolidationEthAmountPerDayLimit: CONSOLIDATION_LIMIT_AFTER_CMC_WITHDRAWALS,
+      };
+      expected = { ...expected, limits };
+    }
     governance = getGovernanceContracts(network);
     checker = contract(OracleReportSanityChecker_ABI, expected.checker);
   });

@@ -21,6 +21,7 @@ const ACCEPTANCE_SUITES = [
   "oracle-daemon-config.test.ts",
   "withdrawal-queue.test.ts",
   "withdrawal-vault.test.ts",
+  "triggerable-withdrawals-gateway.test.ts",
   "burner.test.ts",
   "top-up-gateway.test.ts",
   "consolidation.test.ts",
