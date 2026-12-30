@@ -1,8 +1,9 @@
 import { assert } from "chai";
-import { parseAbi } from "viem";
+import { type Address, parseAbi } from "viem";
 import { contract } from "@/src/contracts";
 import { DevRpcClient } from "@/src/network";
 import { connectAcceptanceClient, getAcceptanceNetwork } from "@/test/protocol/helpers/client";
+import { isCmcWithdrawalsVoteExecuted } from "@/test/protocol/helpers/cmc-withdrawals";
 
 const circuitBreakerAbi = parseAbi([
   "function ADMIN() view returns (address)",
@@ -33,6 +34,10 @@ const mainnetPQPausables = [
   "0x0000000000000000000000000000000000000000", // TODO: CM_V2_PQ_REGISTRATION_ADAPTER
   "0x0000000000000000000000000000000000000000", // TODO: CM_V2_PQ_CONSOLIDATION_ADAPTER
 ] as const;
+
+// The vote 2027_01_11_mainnet_cmc_withdrawals registers the new gateway instead of the old one, with the same pauser
+const OLD_TRIGGERABLE_WITHDRAWALS_GATEWAY = "0xDC00116a0D3E064427dA2600449cfD2566B3037B";
+const NEW_TRIGGERABLE_WITHDRAWALS_GATEWAY = "0x0000000000000000000000000000000000000000"; // TODO
 
 const configurations = {
   mainnet: {
@@ -132,9 +137,15 @@ describe("Circuit Breaker acceptance", function () {
   const circuitBreaker = contract(circuitBreakerAbi, expected.circuitBreaker);
   const pausers = [...new Set(expected.pausables.map(([, pauser]) => pauser))];
   let client: DevRpcClient;
+  let isGatewayReplaced: boolean;
+  const current = (pausable: Address) =>
+    isGatewayReplaced && pausable === OLD_TRIGGERABLE_WITHDRAWALS_GATEWAY
+      ? NEW_TRIGGERABLE_WITHDRAWALS_GATEWAY
+      : pausable;
 
   before(async function () {
     client = await connectAcceptanceClient(this, network);
+    isGatewayReplaced = await isCmcWithdrawalsVoteExecuted(client, network);
   });
 
   it("has the expected administrator, durations and bounds", async function () {
@@ -171,7 +182,7 @@ describe("Circuit Breaker acceptance", function () {
   it("has exactly the expected pausables", async function () {
     assert.sameMembers(
       (await client.read(circuitBreaker, "getPausables")).map((address) => address.toLowerCase()),
-      expected.pausables.map(([address]) => address.toLowerCase()),
+      expected.pausables.map(([address]) => current(address).toLowerCase()),
       "pausables",
     );
   });
@@ -180,7 +191,7 @@ describe("Circuit Breaker acceptance", function () {
     for (const [pausable, pauser] of expected.pausables) {
       it(`assigns ${pausable} to ${pauser}`, async function () {
         assert.equal(
-          (await client.read(circuitBreaker, "getPauser", [pausable])).toLowerCase(),
+          (await client.read(circuitBreaker, "getPauser", [current(pausable)])).toLowerCase(),
           pauser.toLowerCase(),
           "pauser",
         );
@@ -203,7 +214,7 @@ describe("Circuit Breaker acceptance", function () {
       const committee = committeePauseRoles.get(pausable);
       const expectedHolders = [expected.circuitBreaker, expected.resealManager, ...(committee ? [committee] : [])];
       it(`gives the pause role on ${pausable} exactly to its expected holders`, async function () {
-        const target = contract(accessControlAbi, pausable);
+        const target = contract(accessControlAbi, current(pausable));
         const role = await client.read(target, "PAUSE_ROLE");
         const holderCount = await client.read(target, "getRoleMemberCount", [role]);
         assert.equal(holderCount, BigInt(expectedHolders.length), "pause role count");
@@ -226,7 +237,7 @@ describe("Circuit Breaker acceptance", function () {
         ? [expected.agent, expected.resealManager]
         : [expected.resealManager];
       it(`gives the resume role on ${pausable} exactly to its expected holders`, async function () {
-        const target = contract(accessControlAbi, pausable);
+        const target = contract(accessControlAbi, current(pausable));
         const role = await client.read(target, "RESUME_ROLE");
         const holderCount = await client.read(target, "getRoleMemberCount", [role]);
         assert.equal(holderCount, BigInt(expectedHolders.length), "resume role count");

@@ -6,6 +6,7 @@ import { DevRpcClient } from "@/src/network";
 import { isRevertedWith } from "@/test/protocol/helpers/reverts";
 import { connectAcceptanceClient, getAcceptanceNetwork } from "@/test/protocol/helpers/client";
 import { getGovernanceContracts } from "@/src/omnibuses/governance-contracts";
+import { isCmcWithdrawalsVoteExecuted } from "@/test/protocol/helpers/cmc-withdrawals";
 
 const vaultAbi = parseAbi([
   "function implementation() view returns (address)",
@@ -14,6 +15,7 @@ const vaultAbi = parseAbi([
   "function initialize()",
   "function finalizeUpgrade_v3()",
   "function finalizeUpgrade_v4()",
+  "function finalizeUpgrade_v5()",
   "function LIDO() view returns (address)",
   "function TREASURY() view returns (address)",
   "function TRIGGERABLE_WITHDRAWALS_GATEWAY() view returns (address)",
@@ -29,6 +31,18 @@ const configurations = {
     admin: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     lido: "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",
     gateway: "0xDC00116a0D3E064427dA2600449cfD2566B3037B",
+    locatorGateway: "0xDC00116a0D3E064427dA2600449cfD2566B3037B",
+  },
+  mainnetAfterCmcWithdrawals: {
+    vault: "0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f",
+    implementation: "0x0000000000000000000000000000000000000000", // TODO: NEW_WITHDRAWAL_VAULT_IMPLEMENTATION
+    version: 5n,
+    finalizer: "finalizeUpgrade_v5",
+    admin: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
+    lido: "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",
+    gateway: "0x0000000000000000000000000000000000000000", // TODO: NEW_TRIGGERABLE_WITHDRAWALS_GATEWAY
+    // The locator keeps the previous gateway
+    locatorGateway: "0xDC00116a0D3E064427dA2600449cfD2566B3037B",
   },
   hoodi: {
     vault: "0x4473dCDDbf77679A643BdB654dbd86D67F8d32f2",
@@ -38,6 +52,7 @@ const configurations = {
     admin: "0x0534aA41907c9631fae990960bCC72d75fA7cfeD",
     lido: "0x3508A952176b3c15387C97BE809eaffB1982176a",
     gateway: "0x6679090D92b08a2a686eF8614feECD8cDFE209db",
+    locatorGateway: "0x6679090D92b08a2a686eF8614feECD8cDFE209db",
   },
 } as const;
 
@@ -50,7 +65,9 @@ describe("WithdrawalVault acceptance", function () {
   before(async function () {
     const network = getAcceptanceNetwork(this);
     client = await connectAcceptanceClient(this, network);
-    expected = configurations[network];
+    expected = (await isCmcWithdrawalsVoteExecuted(client, network))
+      ? configurations.mainnetAfterCmcWithdrawals
+      : configurations[network];
     governance = getGovernanceContracts(network);
     vault = contract(vaultAbi, expected.vault);
   });
@@ -106,8 +123,8 @@ describe("WithdrawalVault acceptance", function () {
       "triggerable withdrawals gateway",
     );
     assert.equal(
-      (await client.read(vault, "TRIGGERABLE_WITHDRAWALS_GATEWAY")).toLowerCase(),
       (await client.read(governance.locator, "triggerableWithdrawalsGateway")).toLowerCase(),
+      expected.locatorGateway.toLowerCase(),
       "locator triggerable withdrawals gateway",
     );
   });
