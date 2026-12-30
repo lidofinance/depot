@@ -1084,9 +1084,6 @@ async function prepareDevRpcClient(networkName: NetworkName, hre: HardhatRuntime
       network: "default",
       override: {
         chainId: getChainIdByNetworkName(networkName),
-        // The EIP-7825 transaction gas cap: EDR estimates gas by probing up to 3x the used gas, bounded by the
-        // block gas limit, and rejects its own probe above the cap
-        blockGasLimit: 16_777_216,
         forking: {
           enabled: true,
           url: targetRpcUrl,

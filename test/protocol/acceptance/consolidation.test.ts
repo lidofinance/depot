@@ -64,7 +64,6 @@ const configurations = {
     resealManager: "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24",
     committee: "0x2570e0b22AD904501dfB0d49575991ACB801dD91",
     pairAllowers: ["0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
-    maxRequests: 5800n,
     requestsPerFrame: 2n,
     batchSize: 200n,
     limitManagerRole: "CONSOLIDATION_LIMIT_MANAGER_ROLE",
@@ -86,7 +85,6 @@ const configurations = {
     resealManager: "0x05172CbCDb7307228F781436b327679e4DAE166B",
     committee: "0x84DffcfB232594975C608DE92544Ff239a24c9E9",
     pairAllowers: ["0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E"],
-    maxRequests: 2900n,
     requestsPerFrame: 1n,
     batchSize: 200n,
     limitManagerRole: "CONSOLIDATION_LIMIT_MANAGER_ROLE",
@@ -101,7 +99,7 @@ const mainnetCuratedV2Migrator = {
   curatedV2ModuleId: 4n,
 } as const;
 
-const limits = { frameDuration: 30n, maxGroups: 10n, executionDelay: 86400n };
+const limits = { maxRequests: 2900n, frameDuration: 30n, maxGroups: 10n, executionDelay: 86400n };
 const stranger = "0x000000000000000000000000000000000000bEEF";
 
 function unauthorized(name: string): (error: unknown) => boolean {
@@ -153,7 +151,7 @@ describe("Consolidation acceptance", function () {
         gateway,
         "getConsolidationRequestLimitFullInfo",
       );
-      assert.equal(maxRequests, expected.maxRequests, "max requests");
+      assert.equal(maxRequests, limits.maxRequests, "max requests");
       assert.equal(perFrame, expected.requestsPerFrame, "requests per frame");
       assert.equal(frameDuration, limits.frameDuration, "frame duration");
       assert.isTrue(currentLimit <= maxRequests, "current request limit");
