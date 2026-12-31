@@ -214,7 +214,7 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                                 )
                             )
                             .directCall(
-                                "Upgrade WithdrawalVault implementation and finalize the upgrade to version 4",
+                                "Upgrade WithdrawalVault implementation for Gloas (LIP-43) and PQ material registration (LIP-46), and finalize the upgrade to version 4",
                                 WITHDRAWAL_VAULT,
                                 abi.encodeCall(
                                     IWithdrawalsManagerProxy.proxy_upgradeTo,
