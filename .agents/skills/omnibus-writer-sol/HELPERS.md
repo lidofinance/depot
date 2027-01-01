@@ -251,11 +251,12 @@ The module helpers match the supplied values but leave each event's final sender
 
 [Time constraints event helpers](../../../src/omnibuses/expected-events/time-constraints.ts) accept a typed TimeConstraints contract handle:
 
-| Event helper                                                          | Input                                          | Expected domain event                                |
-| --------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
-| `ev.timeConstraints.timeWithinDayTimeChecked(timeConstraints, input)` | `{ startDayTime: number, endDayTime: number }` | `TimeWithinDayTimeChecked(startDayTime, endDayTime)` |
+| Event helper                                                            | Input                                          | Expected domain event                                |
+| ----------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
+| `ev.timeConstraints.timeWithinDayTimeChecked(timeConstraints, input)`   | `{ startDayTime: number, endDayTime: number }` | `TimeWithinDayTimeChecked(startDayTime, endDayTime)` |
+| `ev.timeConstraints.timeBeforeTimestampChecked(timeConstraints, input)` | `{ timestamp: number }`                        | `TimeBeforeTimestampChecked(timestamp)`              |
 
-Day times are seconds since UTC midnight. `checkTimeWithinDayTimeAndEmit` is a direct call of the DG proposal executor, so register the event with `proposal.call(index, events)` on its own call, outside any Agent forward group.
+Day times are seconds since UTC midnight. `timestamp` is in Unix seconds and exclusive: the check reverts from that second on. `checkTimeWithinDayTimeAndEmit` and `checkTimeBeforeTimestampAndEmit` are direct calls of the DG proposal executor, so register each event with `proposal.call(index, events)` on its own call, outside any Agent forward group.
 
 ### MEV-Boost Relay Allowed List
 

@@ -131,6 +131,9 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     // AccountingOracle extra-data chunks. The daily window only checks time.
     uint32 internal constant TIME_WINDOW_FROM = 14 * 3600;
     uint32 internal constant TIME_WINDOW_TO = 23 * 3600;
+    // 2027-01-19 23:00:00 UTC, the end of the last execution window before the current CSM pauses expire.
+    // Without it a proposal that missed the window could become executable again once the modules are re-paused.
+    uint40 internal constant EXECUTION_DEADLINE = 1_800_399_600;
 
     uint256 internal constant EXITED_ETH_AMOUNT_PER_DAY_LIMIT = 411_975;
     uint256 internal constant CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT = 205_875;
@@ -184,7 +187,7 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                 ITEM_TITLE,
                 DG_PROPOSAL_METADATA,
                 DUAL_GOVERNANCE,
-                ProposalCallsBuilderUtils.create(4)
+                ProposalCallsBuilderUtils.create(5)
                     .forward(
                         "Forward the Gloas upgrade calls through Aragon Agent",
                         AGENT,
@@ -655,6 +658,11 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                         abi.encodeCall(
                             ITimeConstraints.checkTimeWithinDayTimeAndEmit, (TIME_WINDOW_FROM, TIME_WINDOW_TO)
                         )
+                    )
+                    .directCall(
+                        "Set time constraint (before 2027-01-19 23:00 UTC) for Dual Governance Proposal execution",
+                        TIME_CONSTRAINTS,
+                        abi.encodeCall(ITimeConstraints.checkTimeBeforeTimestampAndEmit, (EXECUTION_DEADLINE))
                     )
             );
 

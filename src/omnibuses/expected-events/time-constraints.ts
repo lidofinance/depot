@@ -12,4 +12,11 @@ function timeWithinDayTimeChecked(
   return [event(timeConstraints, "TimeWithinDayTimeChecked", [input.startDayTime, input.endDayTime])];
 }
 
-export default { timeWithinDayTimeChecked };
+function timeBeforeTimestampChecked(
+  timeConstraints: TimeConstraintsContract,
+  input: { timestamp: number },
+): OmnibusCallEvent[] {
+  return [event(timeConstraints, "TimeBeforeTimestampChecked", [input.timestamp])];
+}
+
+export default { timeWithinDayTimeChecked, timeBeforeTimestampChecked };

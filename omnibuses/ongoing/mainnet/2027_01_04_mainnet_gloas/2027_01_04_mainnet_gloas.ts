@@ -205,6 +205,7 @@ const SLOTS_PER_HISTORICAL_ROOT = 8192n;
 
 const TIME_WINDOW_FROM = 14 * 3600;
 const TIME_WINDOW_TO = 23 * 3600;
+const EXECUTION_DEADLINE = 1_800_399_600; // 2027-01-19 23:00:00 UTC
 const EXECUTION_DAY_TIME_INSIDE_WINDOW = 18 * 3600 + 30 * 60;
 const EXECUTION_DAY_TIME_BEFORE_WINDOW = 13 * 3600 + 30 * 60;
 const EXECUTION_DAY_TIME_AFTER_WINDOW = 23 * 3600 + 30 * 60;
@@ -221,6 +222,11 @@ const NOT_PQ_REGISTRATION_REQUEST_SETTER_REVERT = encodeErrorResult({
   errorName: "NotPQRegistrationRequestSetter",
 });
 const MODULE_PAUSED_REVERT = encodeErrorResult({ abi: CSModule_ABI, errorName: "ResumedExpected" });
+const EXECUTION_DEADLINE_PASSED_REVERT = encodeErrorResult({
+  abi: TimeConstraints_ABI,
+  errorName: "TimestampPassed",
+  args: [EXECUTION_DEADLINE],
+});
 const PREDEPOSIT_GUARANTEE_PAUSED_REVERT = encodeErrorResult({
   abi: PredepositGuarantee_ABI,
   errorName: "ResumedExpected",
@@ -1009,6 +1015,19 @@ export default Omnibus.create({
         isDayTimeOutOfRangeRevert(error, EXECUTION_DAY_TIME_AFTER_WINDOW),
       );
     });
+    // The pauses of CSM and CSM 0x02 expire after the deadline. Pausing the modules again would make the proposal
+    // executable inside a later daily window; only the deadline stops it.
+    await client.withSnapshot(async () => {
+      const deadlineDayStart = EXECUTION_DEADLINE - (EXECUTION_DEADLINE % DAY_SECONDS);
+      const afterScheduleDelay = await client.read(contracts.timelock, "getAfterScheduleDelay", []);
+      await client.setTime(deadlineDayStart + 2 * DAY_SECONDS + EXECUTION_DAY_TIME_INSIDE_WINDOW - afterScheduleDelay);
+      await client.impersonate(CIRCUIT_BREAKER, 10n ** 18n);
+      for (const module of [contracts.csm, contracts.csm0x02]) {
+        assert.isFalse(await isPaused(client, module.address));
+        await client.write(module, "pauseFor", [PAUSE_INFINITELY], { from: CIRCUIT_BREAKER });
+      }
+      await rejects(passProposals(), (error: unknown) => isRevertedWith(error, EXECUTION_DEADLINE_PASSED_REVERT));
+    });
 
     await alignProposalExecution(client, proposalId, EXECUTION_DAY_TIME_INSIDE_WINDOW);
     const [proposal] = (await passProposals()).proposalEvents;
@@ -1375,6 +1394,11 @@ export default Omnibus.create({
         startDayTime: TIME_WINDOW_FROM,
         endDayTime: TIME_WINDOW_TO,
       }),
+    );
+    // 1.81
+    proposal.call(
+      4,
+      ev.timeConstraints.timeBeforeTimestampChecked(contracts.timeConstraints, { timestamp: EXECUTION_DEADLINE }),
     );
 
     await simulateCommitteeAllowPair(client);
