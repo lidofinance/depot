@@ -202,6 +202,7 @@ const EXAMPLE_PQ_REGISTRATION_REQUEST = "0x000000000000000000000000000000000000d
 
 const MAINNET_GLOAS_SLOT = 16_179_200n;
 const MAINNET_CAPELLA_SLOT = 6_209_536n;
+const MAINNET_ELECTRA_SLOT = 11_649_024n;
 const SLOTS_PER_HISTORICAL_ROOT = 8192n;
 
 const TIME_WINDOW_FROM = 14 * 3600;
@@ -408,8 +409,12 @@ async function checkModuleVerifierBeforeVote(
   );
   await checkNewVerifierBeforeVote(client, newVerifier);
   assert.isFalse(await isPaused(client, oldVerifier), `Old verifier ${oldVerifier} is paused`);
+  assert.equal(
+    await client.read(contract(gloasAbi, newVerifier), "FIRST_SUPPORTED_SLOT"),
+    MAINNET_ELECTRA_SLOT,
+    `FIRST_SUPPORTED_SLOT of ${newVerifier}`,
+  );
   for (const getter of [
-    "FIRST_SUPPORTED_SLOT",
     "CAPELLA_SLOT",
     "SLOTS_PER_EPOCH",
     "SLOTS_PER_HISTORICAL_ROOT",
@@ -524,7 +529,7 @@ async function simulateCommitteeAllowPair(client: DevRpcClient) {
 }
 
 // Every request passes the adapter, the gateway and WithdrawalVault, and stops at the registration contract that is not set yet
-async function checkPQRequestsReachVault(client: DevRpcClient) {
+async function checkPQRequestsReachVaultAndRevert(client: DevRpcClient) {
   const pqData = toHex(1, { size: PQ_DATA_LENGTH });
   const signature = toHex(1, { size: PQ_SIGNATURE_LENGTH });
   const nodeOperatorId = 0n;
@@ -567,6 +572,17 @@ async function checkPQRequestsReachVault(client: DevRpcClient) {
     (error: unknown) => isRevertedWith(error, PQ_REGISTRATION_REQUEST_NOT_SET_REVERT),
     `registerPQConsolidations of ${CM_V2_PQ_CONSOLIDATION_ADAPTER}`,
   );
+}
+
+async function readConsolidationRequestLimit(
+  client: DevRpcClient,
+  gateway: typeof contracts.oldConsolidationGateway | typeof contracts.newConsolidationGateway,
+) {
+  const [maxConsolidationRequestsLimit, consolidationsPerFrame, frameDurationInSec] = await client.read(
+    gateway,
+    "getConsolidationRequestLimitFullInfo",
+  );
+  return { maxConsolidationRequestsLimit, consolidationsPerFrame, frameDurationInSec };
 }
 
 async function readDefaultTier(client: DevRpcClient) {
@@ -750,6 +766,7 @@ export default Omnibus.create({
     await checks.easyTrack.checkFactoryExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, SET_LIABILITY_SHARES_TARGET_FACTORY);
 
     for (const [factory, callData] of await readRelayMotions(client)) {
       await client.simulate(contracts.easyTrack, "createMotion", [factory, callData], {
@@ -788,6 +805,7 @@ export default Omnibus.create({
     await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryNotExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
+    await checks.easyTrack.checkFactoryExists(contracts, SET_LIABILITY_SHARES_TARGET_FACTORY);
 
     assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
 
@@ -916,6 +934,7 @@ export default Omnibus.create({
 
     const newValidatorExitDelayVerifier = contract(gloasAbi, NEW_VALIDATOR_EXIT_DELAY_VERIFIER);
     assert.equal(await client.read(newValidatorExitDelayVerifier, "CAPELLA_SLOT"), MAINNET_CAPELLA_SLOT);
+    assert.equal(await client.read(newValidatorExitDelayVerifier, "FIRST_SUPPORTED_SLOT"), MAINNET_ELECTRA_SLOT);
     assert.equal(
       await client.read(newValidatorExitDelayVerifier, "SLOTS_PER_HISTORICAL_ROOT"),
       SLOTS_PER_HISTORICAL_ROOT,
@@ -927,7 +946,6 @@ export default Omnibus.create({
       "SECONDS_PER_SLOT",
       "SLOTS_PER_EPOCH",
       "SHARD_COMMITTEE_PERIOD_IN_SECONDS",
-      "FIRST_SUPPORTED_SLOT",
     ] as const) {
       assert.equal(
         await client.read(newValidatorExitDelayVerifier, getter),
@@ -990,6 +1008,7 @@ export default Omnibus.create({
     await rejects(
       client.read(oracleDaemonConfig, "get", [MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY]),
       (error: unknown) => isRevertedWith(error, VALUE_DOESNT_EXIST_REVERT),
+      `OracleDaemonConfig has ${MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY} set`,
     );
 
     const limitsBefore = await client.read(sanityChecker, "getOracleReportLimits");
@@ -1007,12 +1026,9 @@ export default Omnibus.create({
     );
     assert.equal(await client.read(sanityChecker, "secondOpinionOracle"), SECOND_OPINION_ORACLE);
 
-    const oldConsolidationLimitsBefore = (
-      await client.read(oldConsolidationGateway, "getConsolidationRequestLimitFullInfo")
-    ).slice(0, 3);
     assert.deepEqual(
-      (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
-      oldConsolidationLimitsBefore,
+      await readConsolidationRequestLimit(client, newConsolidationGateway),
+      await readConsolidationRequestLimit(client, oldConsolidationGateway),
     );
 
     assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
@@ -1025,6 +1041,8 @@ export default Omnibus.create({
     const defaultTierBefore = await readDefaultTier(client);
     assert.notEqual(defaultTierBefore.shareLimit, DEFAULT_TIER_SHARE_LIMIT);
     assert.deepEqual(defaultTierBefore.unchangedParams, DEFAULT_TIER_UNCHANGED_PARAMS);
+    await checkRoleMembers(client, VAULT_HUB, REDEMPTION_MASTER_ROLE, []);
+    await checkRoleMembers(client, VAULT_HUB, VAULT_MASTER_ROLE, []);
     await checks.accessControl.checkAragonPermissionNotGranted({
       contracts,
       entity: AGENT,
@@ -1085,7 +1103,7 @@ export default Omnibus.create({
       await client.setTime(deadlineDayStart + 2 * DAY_SECONDS + EXECUTION_DAY_TIME_INSIDE_WINDOW - afterScheduleDelay);
       await client.impersonate(CIRCUIT_BREAKER, 10n ** 18n);
       for (const module of [contracts.csm, contracts.csm0x02]) {
-        assert.isFalse(await isPaused(client, module.address));
+        assert.isFalse(await isPaused(client, module.address), `The current pause of ${module.label} has not expired`);
         await client.write(module, "pauseFor", [PAUSE_INFINITELY], { from: CIRCUIT_BREAKER });
       }
       await rejects(passProposals(), (error: unknown) => isRevertedWith(error, EXECUTION_DEADLINE_PASSED_REVERT));
@@ -1486,7 +1504,7 @@ export default Omnibus.create({
 
     // The Curated Module committee sets the registration contract once, after the vote
     assert.equal(await client.read(contracts.withdrawalVault, "getPQRegistrationRequest"), ZERO_ADDRESS);
-    await checkPQRequestsReachVault(client);
+    await checkPQRequestsReachVaultAndRevert(client);
     await client.simulate(contracts.withdrawalVault, "setPQRegistrationRequest", [EXAMPLE_PQ_REGISTRATION_REQUEST], {
       from: CM_COMMITTEE,
     });
@@ -1556,23 +1574,25 @@ export default Omnibus.create({
       NEW_CONSOLIDATION_GATEWAY,
       "ConsolidationBus ConsolidationGateway",
     );
-    sameAddress(
-      await client.read(contracts.withdrawalVault, "CONSOLIDATION_GATEWAY"),
-      NEW_CONSOLIDATION_GATEWAY,
-      "WithdrawalVault ConsolidationGateway",
-    );
-    sameAddress(
-      await client.read(contracts.withdrawalVault, "PQ_REQUEST_GATEWAY"),
-      PQ_REQUEST_GATEWAY,
-      "WithdrawalVault PQRequestGateway",
-    );
-    assert.equal(await client.read(contracts.withdrawalVault, "getContractVersion"), WITHDRAWAL_VAULT_VERSION);
 
-    assert.deepEqual((await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3), [
-      CONSOLIDATION_MAX_REQUESTS_LIMIT,
-      CONSOLIDATION_REQUESTS_PER_FRAME,
-      CONSOLIDATION_FRAME_DURATION_IN_SEC,
-    ]);
+    assert.isTrue(
+      await client.read(stakingRouter, "hasRole", [
+        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
+      ]),
+    );
+    assert.isFalse(
+      await client.read(stakingRouter, "hasRole", [
+        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+        OLD_VALIDATOR_EXIT_DELAY_VERIFIER,
+      ]),
+    );
+    assert.equal(await client.read(stakingRouter, "getRoleMemberCount", [REPORT_VALIDATOR_EXITING_STATUS_ROLE]), 1n);
+
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, DEFAULT_ADMIN_ROLE, [AGENT]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, RESUME_ROLE, [RESEAL_MANAGER]);
+    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, ADD_CONSOLIDATION_REQUEST_ROLE, [CONSOLIDATION_BUS]);
     await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, CONSOLIDATION_LIMIT_MANAGER_ROLE, []);
     await checkRoleMembers(client, CONSOLIDATION_MIGRATOR, ALLOW_PAIR_ROLE, [
       EASY_TRACK_EVM_SCRIPT_EXECUTOR,
@@ -1587,6 +1607,27 @@ export default Omnibus.create({
     const [, topUpQueueLimit] = await client.read(contracts.csm0x02, "getTopUpQueue");
     assert.equal(topUpQueueLimit, CSM0X02_TOP_UP_QUEUE_LIMIT);
     await checkRoleMembers(client, CSM0X02, MANAGE_TOP_UP_QUEUE_ROLE, []);
+
+    assert.equal(await getPauser(client, NEW_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
+    assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), ZERO_ADDRESS);
+    await checkCommitteePausesOnlyNewPausable(client, {
+      name: "ConsolidationGateway",
+      oldPausable: OLD_CONSOLIDATION_GATEWAY,
+      newPausable: NEW_CONSOLIDATION_GATEWAY,
+      committee: CIRCUIT_BREAKER_COMMITTEE,
+    });
+
+    sameAddress(
+      await client.read(contracts.withdrawalVault, "CONSOLIDATION_GATEWAY"),
+      NEW_CONSOLIDATION_GATEWAY,
+      "WithdrawalVault ConsolidationGateway",
+    );
+    sameAddress(
+      await client.read(contracts.withdrawalVault, "PQ_REQUEST_GATEWAY"),
+      PQ_REQUEST_GATEWAY,
+      "WithdrawalVault PQRequestGateway",
+    );
+    assert.equal(await client.read(contracts.withdrawalVault, "getContractVersion"), WITHDRAWAL_VAULT_VERSION);
 
     for (const target of [
       NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
@@ -1604,32 +1645,6 @@ export default Omnibus.create({
       );
     }
 
-    assert.isTrue(
-      await client.read(stakingRouter, "hasRole", [
-        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
-        NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
-      ]),
-    );
-    assert.isFalse(
-      await client.read(stakingRouter, "hasRole", [
-        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
-        OLD_VALIDATOR_EXIT_DELAY_VERIFIER,
-      ]),
-    );
-    assert.equal(await client.read(stakingRouter, "getRoleMemberCount", [REPORT_VALIDATOR_EXITING_STATUS_ROLE]), 1n);
-
-    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, DEFAULT_ADMIN_ROLE, AGENT));
-    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, CIRCUIT_BREAKER));
-    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, RESEAL_MANAGER));
-    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, RESUME_ROLE, RESEAL_MANAGER));
-    assert.isTrue(await hasRole(client, NEW_CONSOLIDATION_GATEWAY, ADD_CONSOLIDATION_REQUEST_ROLE, CONSOLIDATION_BUS));
-    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, DEFAULT_ADMIN_ROLE, [AGENT]);
-    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, PAUSE_ROLE, [CIRCUIT_BREAKER, RESEAL_MANAGER]);
-    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, RESUME_ROLE, [RESEAL_MANAGER]);
-    await checkRoleMembers(client, NEW_CONSOLIDATION_GATEWAY, ADD_CONSOLIDATION_REQUEST_ROLE, [CONSOLIDATION_BUS]);
-    assert.equal(await getPauser(client, NEW_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
-    assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), ZERO_ADDRESS);
-
     await checkModuleVerifierAfterVote(client, {
       module: CSM,
       oldVerifier: OLD_CSM_VERIFIER,
@@ -1646,6 +1661,24 @@ export default Omnibus.create({
       module: CM_V2,
       oldVerifier: OLD_CM_V2_VERIFIER,
       newVerifier: NEW_CM_V2_VERIFIER,
+      committee: CM_COMMITTEE,
+    });
+    await checkCommitteePausesOnlyNewPausable(client, {
+      name: "CSM Verifier",
+      oldPausable: OLD_CSM_VERIFIER,
+      newPausable: NEW_CSM_VERIFIER,
+      committee: CSM_COMMITTEE,
+    });
+    await checkCommitteePausesOnlyNewPausable(client, {
+      name: "CSM 0x02 Verifier",
+      oldPausable: OLD_CSM0X02_VERIFIER,
+      newPausable: NEW_CSM0X02_VERIFIER,
+      committee: CSM_COMMITTEE,
+    });
+    await checkCommitteePausesOnlyNewPausable(client, {
+      name: "CM v2 Verifier",
+      oldPausable: OLD_CM_V2_VERIFIER,
+      newPausable: NEW_CM_V2_VERIFIER,
       committee: CM_COMMITTEE,
     });
 
@@ -1666,46 +1699,43 @@ export default Omnibus.create({
     await rejects(
       client.read(oracleDaemonConfig, "get", [MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY]),
       (error: unknown) => isRevertedWith(error, VALUE_DOESNT_EXIST_REVERT),
+      `OracleDaemonConfig has ${MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY} set`,
     );
 
     assert.deepEqual(await client.read(sanityChecker, "getOracleReportLimits"), ORACLE_REPORT_LIMITS);
     assert.equal(await client.read(sanityChecker, "secondOpinionOracle"), SECOND_OPINION_ORACLE);
 
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, ACCOUNTING_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
+    assert.deepEqual(await readConsolidationRequestLimit(client, newConsolidationGateway), {
+      maxConsolidationRequestsLimit: CONSOLIDATION_MAX_REQUESTS_LIMIT,
+      consolidationsPerFrame: CONSOLIDATION_REQUESTS_PER_FRAME,
+      frameDurationInSec: CONSOLIDATION_FRAME_DURATION_IN_SEC,
     });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, VALIDATORS_EXIT_BUS_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, CSM_FEE_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, CSM0X02_FEE_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, CM_V2_FEE_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, VALIDATORS_EXIT_BUS_ORACLE) },
-      role: EXIT_REQUEST_LIMIT_MANAGER_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, ORACLE_REPORT_SANITY_CHECKER) },
-      role: ALL_LIMITS_MANAGER_ROLE,
-      account: AGENT,
-    });
+
+    await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
+
+    assert.equal(await client.read(relayAllowedList, "get_manager"), ZERO_ADDRESS);
+    assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
+
+    for (const [factory, callData] of await readRelayMotions(client)) {
+      await rejects(
+        client.simulate(contracts.easyTrack, "createMotion", [factory, callData], {
+          from: RELAY_MAINTENANCE_COMMITTEE,
+        }),
+        (error: unknown) => isRevertedWith(error, FACTORY_NOT_FOUND_REVERT),
+        `A motion can still be created through ${factory}`,
+      );
+    }
+    await rejects(simulateAddRelay(client, EASY_TRACK_EVM_SCRIPT_EXECUTOR), (error: unknown) =>
+      isRevertedWith(error, RELAY_NOT_OWNER_OR_MANAGER_REVERT),
+    );
+    await simulateAddRelay(client, AGENT);
+
+    await rejects(simulateExitRequests(client, EXIT_REQUESTS_OVER_LIMIT), (error: unknown) =>
+      isRevertedWith(error, TOO_MANY_EXIT_REQUESTS_REVERT),
+    );
+    await simulateExitRequests(client, EXIT_REQUESTS_AT_LIMIT);
 
     assert.equal(await client.read(contracts.lido, "getMaxExternalRatioBP"), MAX_EXTERNAL_RATIO_BP);
     assert.deepEqual(await readDefaultTier(client), {
@@ -1713,13 +1743,12 @@ export default Omnibus.create({
       unchangedParams: DEFAULT_TIER_UNCHANGED_PARAMS,
     });
     await checks.easyTrack.checkFactoryExists(contracts, SET_LIABILITY_SHARES_TARGET_FACTORY);
+    assert.equal(
+      await client.read(contracts.easyTrack, "evmScriptFactoryPermissions", [SET_LIABILITY_SHARES_TARGET_FACTORY]),
+      SET_LIABILITY_SHARES_TARGET_PERMISSION,
+    );
     await checkRoleMembers(client, VAULT_HUB, REDEMPTION_MASTER_ROLE, [VAULTS_ADAPTER]);
     await checkRoleMembers(client, VAULT_HUB, VAULT_MASTER_ROLE, [STVAULTS_COMMITTEE]);
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, OPERATOR_GRID) },
-      role: REGISTRY_ROLE,
-      account: AGENT,
-    });
     await checks.accessControl.checkAragonPermissionNotGranted({
       contracts,
       entity: AGENT,
@@ -1749,55 +1778,21 @@ export default Omnibus.create({
       isRevertedWith(error, PREDEPOSIT_GUARANTEE_PAUSED_REVERT),
     );
 
-    await checkCommitteePausesOnlyNewPausable(client, {
-      name: "ConsolidationGateway",
-      oldPausable: OLD_CONSOLIDATION_GATEWAY,
-      newPausable: NEW_CONSOLIDATION_GATEWAY,
-      committee: CIRCUIT_BREAKER_COMMITTEE,
-    });
-    await checkCommitteePausesOnlyNewPausable(client, {
-      name: "CSM Verifier",
-      oldPausable: OLD_CSM_VERIFIER,
-      newPausable: NEW_CSM_VERIFIER,
-      committee: CSM_COMMITTEE,
-    });
-    await checkCommitteePausesOnlyNewPausable(client, {
-      name: "CSM 0x02 Verifier",
-      oldPausable: OLD_CSM0X02_VERIFIER,
-      newPausable: NEW_CSM0X02_VERIFIER,
-      committee: CSM_COMMITTEE,
-    });
-    await checkCommitteePausesOnlyNewPausable(client, {
-      name: "CM v2 Verifier",
-      oldPausable: OLD_CM_V2_VERIFIER,
-      newPausable: NEW_CM_V2_VERIFIER,
-      committee: CM_COMMITTEE,
-    });
-
-    await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
-    await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
-    await checks.easyTrack.checkFactoryNotExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
-
-    assert.equal(await client.read(relayAllowedList, "get_manager"), ZERO_ADDRESS);
-    assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
-
-    for (const [factory, callData] of await readRelayMotions(client)) {
-      await rejects(
-        client.simulate(contracts.easyTrack, "createMotion", [factory, callData], {
-          from: RELAY_MAINTENANCE_COMMITTEE,
-        }),
-        (error: unknown) => isRevertedWith(error, FACTORY_NOT_FOUND_REVERT),
-        `A motion can still be created through ${factory}`,
-      );
+    for (const [target, role] of [
+      [ORACLE_REPORT_SANITY_CHECKER, ALL_LIMITS_MANAGER_ROLE],
+      [ACCOUNTING_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [VALIDATORS_EXIT_BUS_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CSM_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CSM0X02_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CM_V2_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [VALIDATORS_EXIT_BUS_ORACLE, EXIT_REQUEST_LIMIT_MANAGER_ROLE],
+      [OPERATOR_GRID, REGISTRY_ROLE],
+    ] as const) {
+      await checks.accessControl.checkOzRoleNotGranted({
+        contracts: { accessControl: contract(AccessControl_ABI, target) },
+        role,
+        account: AGENT,
+      });
     }
-    await rejects(simulateAddRelay(client, EASY_TRACK_EVM_SCRIPT_EXECUTOR), (error: unknown) =>
-      isRevertedWith(error, RELAY_NOT_OWNER_OR_MANAGER_REVERT),
-    );
-    await simulateAddRelay(client, AGENT);
-
-    await rejects(simulateExitRequests(client, EXIT_REQUESTS_OVER_LIMIT), (error: unknown) =>
-      isRevertedWith(error, TOO_MANY_EXIT_REQUESTS_REVERT),
-    );
-    await simulateExitRequests(client, EXIT_REQUESTS_AT_LIMIT);
   },
 });
