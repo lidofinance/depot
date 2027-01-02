@@ -527,7 +527,7 @@ defineTask("omnibus:multi-test", "Runs tests for the given omnibus cross repo")
             }
 
             await runRepositorySuites(node.client, suites, (repository) =>
-              multiTestDeps.runRepoTests(repository, network),
+              multiTestDeps.runRepoTests(repository, node.client),
             );
           });
         } catch (error) {

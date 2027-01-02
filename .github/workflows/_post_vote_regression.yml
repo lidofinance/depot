@@ -41,6 +41,8 @@ jobs:
       ETH_LOCAL_RPC_BIND_IP: "0.0.0.0"
       # the Gloas and PQ tests are only in core develop; remove once it is merged into master
       GIT_BRANCH_CORE: develop
+      # the state after the Gloas vote is only in this scripts branch; remove once it is merged into master
+      GIT_BRANCH_SCRIPTS: feat/gloas-mainnet
 
     steps:
       - name: Checkout depot repository

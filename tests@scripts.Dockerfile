@@ -7,6 +7,11 @@ ARG GIT_SHA
 
 RUN rm -rf /root/scripts
 WORKDIR /root/scripts
+# scripts v22 ships git and the build tools only on arm64
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git build-essential ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN git init -q \
     && git remote add origin "https://github.com/${GITHUB_ORG}/scripts.git" \
     && git fetch -q --depth 1 origin "${GIT_SHA}" \
