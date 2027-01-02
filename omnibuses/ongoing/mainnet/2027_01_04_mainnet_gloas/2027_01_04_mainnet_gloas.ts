@@ -1041,6 +1041,8 @@ export default Omnibus.create({
     const defaultTierBefore = await readDefaultTier(client);
     assert.notEqual(defaultTierBefore.shareLimit, DEFAULT_TIER_SHARE_LIMIT);
     assert.deepEqual(defaultTierBefore.unchangedParams, DEFAULT_TIER_UNCHANGED_PARAMS);
+    await checkRoleMembers(client, VAULT_HUB, REDEMPTION_MASTER_ROLE, []);
+    await checkRoleMembers(client, VAULT_HUB, VAULT_MASTER_ROLE, []);
     await checks.accessControl.checkAragonPermissionNotGranted({
       contracts,
       entity: AGENT,
