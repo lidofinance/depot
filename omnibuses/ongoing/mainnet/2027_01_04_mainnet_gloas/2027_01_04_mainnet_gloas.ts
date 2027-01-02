@@ -574,6 +574,17 @@ async function checkPQRequestsReachVaultAndRevert(client: DevRpcClient) {
   );
 }
 
+async function readConsolidationRequestLimit(
+  client: DevRpcClient,
+  gateway: typeof contracts.oldConsolidationGateway | typeof contracts.newConsolidationGateway,
+) {
+  const [maxConsolidationRequestsLimit, consolidationsPerFrame, frameDurationInSec] = await client.read(
+    gateway,
+    "getConsolidationRequestLimitFullInfo",
+  );
+  return { maxConsolidationRequestsLimit, consolidationsPerFrame, frameDurationInSec };
+}
+
 async function readDefaultTier(client: DevRpcClient) {
   const { shareLimit, reserveRatioBP, forcedRebalanceThresholdBP, infraFeeBP, liquidityFeeBP, reservationFeeBP } =
     await client.read(contracts.operatorGrid, "tier", [DEFAULT_TIER_ID]);
@@ -1012,12 +1023,9 @@ export default Omnibus.create({
     );
     assert.equal(await client.read(sanityChecker, "secondOpinionOracle"), SECOND_OPINION_ORACLE);
 
-    const oldConsolidationLimitsBefore = (
-      await client.read(oldConsolidationGateway, "getConsolidationRequestLimitFullInfo")
-    ).slice(0, 3);
     assert.deepEqual(
-      (await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3),
-      oldConsolidationLimitsBefore,
+      await readConsolidationRequestLimit(client, newConsolidationGateway),
+      await readConsolidationRequestLimit(client, oldConsolidationGateway),
     );
 
     assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
@@ -1691,11 +1699,11 @@ export default Omnibus.create({
     assert.deepEqual(await client.read(sanityChecker, "getOracleReportLimits"), ORACLE_REPORT_LIMITS);
     assert.equal(await client.read(sanityChecker, "secondOpinionOracle"), SECOND_OPINION_ORACLE);
 
-    assert.deepEqual((await client.read(newConsolidationGateway, "getConsolidationRequestLimitFullInfo")).slice(0, 3), [
-      CONSOLIDATION_MAX_REQUESTS_LIMIT,
-      CONSOLIDATION_REQUESTS_PER_FRAME,
-      CONSOLIDATION_FRAME_DURATION_IN_SEC,
-    ]);
+    assert.deepEqual(await readConsolidationRequestLimit(client, newConsolidationGateway), {
+      maxConsolidationRequestsLimit: CONSOLIDATION_MAX_REQUESTS_LIMIT,
+      consolidationsPerFrame: CONSOLIDATION_REQUESTS_PER_FRAME,
+      frameDurationInSec: CONSOLIDATION_FRAME_DURATION_IN_SEC,
+    });
 
     await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
