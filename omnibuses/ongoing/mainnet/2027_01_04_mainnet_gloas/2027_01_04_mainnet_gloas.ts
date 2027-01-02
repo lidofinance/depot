@@ -529,7 +529,7 @@ async function simulateCommitteeAllowPair(client: DevRpcClient) {
 }
 
 // Every request passes the adapter, the gateway and WithdrawalVault, and stops at the registration contract that is not set yet
-async function checkPQRequestsReachVault(client: DevRpcClient) {
+async function checkPQRequestsReachVaultAndRevert(client: DevRpcClient) {
   const pqData = toHex(1, { size: PQ_DATA_LENGTH });
   const signature = toHex(1, { size: PQ_SIGNATURE_LENGTH });
   const nodeOperatorId = 0n;
@@ -1491,7 +1491,7 @@ export default Omnibus.create({
 
     // The Curated Module committee sets the registration contract once, after the vote
     assert.equal(await client.read(contracts.withdrawalVault, "getPQRegistrationRequest"), ZERO_ADDRESS);
-    await checkPQRequestsReachVault(client);
+    await checkPQRequestsReachVaultAndRevert(client);
     await client.simulate(contracts.withdrawalVault, "setPQRegistrationRequest", [EXAMPLE_PQ_REGISTRATION_REQUEST], {
       from: CM_COMMITTEE,
     });
