@@ -275,6 +275,7 @@ export class Omnibus<
           client,
           submittedProposalIds,
           executeVoteReceipt.blockNumber,
+          { alignDayTime: true },
         );
         if (pendingCount === 0) {
           spinner.succeed(`Retrieved execution receipts for already executed DG proposals "${submittedProposalIds}".`);
@@ -340,7 +341,7 @@ export class Omnibus<
     const { voteId, submittedProposalIds, executeReceipt } = await this.#passOmnibus(client, undefined, vote);
     console.log(`Omnibus launched, aragon vote id = ${voteId}`);
     console.log(`Passing proposals: [${submittedProposalIds}]`);
-    await processPendingProposals(client, submittedProposalIds, executeReceipt.blockNumber);
+    await processPendingProposals(client, submittedProposalIds, executeReceipt.blockNumber, { alignDayTime: true });
   }
 
   /**

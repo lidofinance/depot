@@ -18,9 +18,6 @@ const accessControl = [
 ] as const;
 const gatewayAbi = parseAbi([
   ...accessControl,
-  "function GI_FIRST_VALIDATOR_PREV() view returns (bytes32)",
-  "function GI_FIRST_VALIDATOR_CURR() view returns (bytes32)",
-  "function PIVOT_SLOT() view returns (uint64)",
   "function getConsolidationRequestLimitFullInfo() view returns (uint256, uint256, uint256, uint256, uint256)",
   "function isPaused() view returns (bool)",
   "function addConsolidationRequests((bytes[] sourcePubkeys, (bytes32[] proof, bytes pubkey, uint256 validatorIndex, uint64 childBlockTimestamp, uint64 slot, uint64 proposerIndex) targetWitness)[] groups, address refundRecipient) payable",
@@ -54,9 +51,9 @@ const migratorAbi = parseAbi([
 
 const configurations = {
   mainnet: {
-    gateway: "0x17be979344f2c2cC806229a532D92f8742C10462",
+    gateway: "0xD6f4F8877d5166f8E41213D9Bc4fA9de45e3c5ba",
     bus: "0xd907CE33B4Be423823d1CFFe80BD147E8b8554C8",
-    busImplementation: "0xFfDe8Acab9D7037f29198Ad03ad6d05bac8B0a2E",
+    busImplementation: "0xC614398F65F5e6cB6f2751DEf9070Fc3fda2227F",
     migrator: "0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7",
     migratorImplementation: "0x6Fb4c152F092373dD71f0C07C83c1E77406599aB",
     publishers: ["0x9Dc70b5A4f4F5E4AF9058C983D560564F031f1D7", "0xc8a7F4917cA03FDCD24a5E11A48Ab448318976e7"],
@@ -66,9 +63,13 @@ const configurations = {
     circuitBreaker: "0x6019CB557978296BA3C08a7B73225C0975DFB2F7",
     resealManager: "0x7914b5a1539b97Bd0bbd155757F25FD79A522d24",
     committee: "0x2570e0b22AD904501dfB0d49575991ACB801dD91",
-    easyTrackExecutor: "0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977",
+    pairAllowers: ["0xFE5986E06210aC1eCC1aDCafc0cc7f8D63B3F977", "0x2570e0b22AD904501dfB0d49575991ACB801dD91"],
+    requestsPerFrame: 2n,
     batchSize: 200n,
-    limitManagerRole: "EXIT_LIMIT_MANAGER_ROLE",
+    limitManagerRole: "CONSOLIDATION_LIMIT_MANAGER_ROLE",
+    gloasSlot: 16_179_200n,
+    validatorsGIndex: 358n,
+    validatorsGIndexPreGloas: 75n,
   },
   hoodi: {
     gateway: "0x5e0177993d9C11bA62771711e676289d0E9c9E82",
@@ -83,7 +84,8 @@ const configurations = {
     circuitBreaker: "0x44a5789dFeDa59cD176Ab5709ec2F4829dE4d555",
     resealManager: "0x05172CbCDb7307228F781436b327679e4DAE166B",
     committee: "0x84DffcfB232594975C608DE92544Ff239a24c9E9",
-    easyTrackExecutor: "0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E",
+    pairAllowers: ["0x79a20FD0FA36453B2F45eAbab19bfef43575Ba9E"],
+    requestsPerFrame: 1n,
     batchSize: 200n,
     limitManagerRole: "CONSOLIDATION_LIMIT_MANAGER_ROLE",
     gloasSlot: 4_595_712n,
@@ -97,8 +99,7 @@ const mainnetCuratedV2Migrator = {
   curatedV2ModuleId: 4n,
 } as const;
 
-const firstValidator = "0x0000000000000000000000000000000000000000000000000096000000000028";
-const limits = { maxRequests: 2900n, perFrame: 1n, frameDuration: 30n, maxGroups: 10n, executionDelay: 86400n };
+const limits = { maxRequests: 2900n, frameDuration: 30n, maxGroups: 10n, executionDelay: 86400n };
 const stranger = "0x000000000000000000000000000000000000bEEF";
 
 function unauthorized(name: string): (error: unknown) => boolean {
@@ -129,24 +130,7 @@ describe("Consolidation acceptance", function () {
   });
 
   describe("gateway", function () {
-    it("has the expected locator wiring and immutable beacon parameters", async function () {
-      if ("gloasSlot" in expected) {
-        this.skip();
-      }
-      assert.equal(
-        (await client.read(contract(LidoLocator_ABI, expected.locator), "consolidationGateway")).toLowerCase(),
-        gateway.address.toLowerCase(),
-        "locator consolidation gateway",
-      );
-      assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_PREV"), firstValidator, "previous validator gindex");
-      assert.equal(await client.read(gateway, "GI_FIRST_VALIDATOR_CURR"), firstValidator, "current validator gindex");
-      assert.equal(await client.read(gateway, "PIVOT_SLOT"), 0n, "pivot slot");
-    });
-
     it("has the expected locator wiring and Gloas immutable beacon parameters", async function () {
-      if (!("gloasSlot" in expected)) {
-        this.skip();
-      }
       assert.equal(
         (await client.read(contract(LidoLocator_ABI, expected.locator), "consolidationGateway")).toLowerCase(),
         gateway.address.toLowerCase(),
@@ -168,7 +152,7 @@ describe("Consolidation acceptance", function () {
         "getConsolidationRequestLimitFullInfo",
       );
       assert.equal(maxRequests, limits.maxRequests, "max requests");
-      assert.equal(perFrame, limits.perFrame, "requests per frame");
+      assert.equal(perFrame, expected.requestsPerFrame, "requests per frame");
       assert.equal(frameDuration, limits.frameDuration, "frame duration");
       assert.isTrue(currentLimit <= maxRequests, "current request limit");
       assert.isFalse(await client.read(gateway, "isPaused"), "paused");
@@ -317,7 +301,7 @@ describe("Consolidation acceptance", function () {
     it("has exactly the expected role holders", async function () {
       for (const [name, members] of [
         ["DEFAULT_ADMIN_ROLE", [expected.agent]],
-        ["ALLOW_PAIR_ROLE", [expected.easyTrackExecutor]],
+        ["ALLOW_PAIR_ROLE", expected.pairAllowers],
         ["DISALLOW_PAIR_ROLE", [expected.committee]],
       ] as const) {
         const role = name === "DEFAULT_ADMIN_ROLE" ? zeroHash : keccak256(toHex(name));

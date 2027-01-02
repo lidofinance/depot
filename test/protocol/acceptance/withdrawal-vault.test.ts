@@ -13,6 +13,7 @@ const vaultAbi = parseAbi([
   "function getContractVersion() view returns (uint256)",
   "function initialize()",
   "function finalizeUpgrade_v3()",
+  "function finalizeUpgrade_v4()",
   "function LIDO() view returns (address)",
   "function TREASURY() view returns (address)",
   "function TRIGGERABLE_WITHDRAWALS_GATEWAY() view returns (address)",
@@ -22,7 +23,9 @@ const vaultAbi = parseAbi([
 const configurations = {
   mainnet: {
     vault: "0xB9D7934878B5FB9610B3fE8A5e441e8fad7E293f",
-    implementation: "0xfB4521BD151BFB45DB6045D2d07e58e0f597e340",
+    implementation: "0x0FdaA49fa1EE9718B37f0573BA37c90B0b2bEE2f",
+    version: 4n,
+    finalizer: "finalizeUpgrade_v4",
     admin: "0x3e40D73EB977Dc6a537aF587D48316feE66E9C8c",
     lido: "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",
     gateway: "0xDC00116a0D3E064427dA2600449cfD2566B3037B",
@@ -30,6 +33,8 @@ const configurations = {
   hoodi: {
     vault: "0x4473dCDDbf77679A643BdB654dbd86D67F8d32f2",
     implementation: "0x21D8A358B400D4b3C92522FE61c576D4905a5146",
+    version: 3n,
+    finalizer: "finalizeUpgrade_v3",
     admin: "0x0534aA41907c9631fae990960bCC72d75fA7cfeD",
     lido: "0x3508A952176b3c15387C97BE809eaffB1982176a",
     gateway: "0x6679090D92b08a2a686eF8614feECD8cDFE209db",
@@ -60,13 +65,13 @@ describe("WithdrawalVault acceptance", function () {
   });
 
   it("has the expected contract version", async function () {
-    assert.equal(await client.read(vault, "getContractVersion"), 3n, "contract version");
+    assert.equal(await client.read(vault, "getContractVersion"), expected.version, "contract version");
   });
 
   it("cannot initialize or finalize the proxy or initialize the petrified implementation again", async function () {
     for (const [target, method, received, required] of [
-      [vault, "initialize", 3n, 0n],
-      [vault, "finalizeUpgrade_v3", 3n, 2n],
+      [vault, "initialize", expected.version, 0n],
+      [vault, expected.finalizer, expected.version, expected.version - 1n],
       [contract(vaultAbi, expected.implementation), "initialize", maxUint256, 0n],
     ] as const) {
       const expectedRevert = encodeErrorResult({

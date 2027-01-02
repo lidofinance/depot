@@ -26,6 +26,7 @@ const ACCEPTANCE_SUITES = [
   "consolidation.test.ts",
   "dual-governance.test.ts",
   "circuit-breaker.test.ts",
+  "pq-registration.test.ts",
   "accounting-oracle-negative.test.ts",
   "veb-negative.test.ts",
   "withdrawals-negative.test.ts",

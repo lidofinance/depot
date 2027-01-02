@@ -227,12 +227,61 @@ The module helpers match the supplied values but leave each event's final sender
 
 `registerPauser(pausable, pauser)` for a new pausable emits `PauserSet`, then `HeartbeatUpdated`. An unregistration, `registerPauser(pausable, address(0))`, emits `HeartbeatUpdated` or not depending on the state: pin what the fork shows for each item, never `isOptional`. It emits `HeartbeatUpdated(previousPauser, 0)` only when the previous pauser has no other pausable left; otherwise it emits `PauserSet` only.
 
+### Consolidation gateway
+
+[Consolidation gateway event helpers](../../../src/omnibuses/expected-events/consolidation-gateway.ts) accept a typed ConsolidationGateway contract handle with the Gloas ABI:
+
+| Event helper                                              | Input                                                                           | Expected domain event                                                                                      |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `ev.consolidationGateway.requestLimitSet(gateway, input)` | `{ maxRequests: bigint, requestsPerFrame: bigint, frameDurationInSec: bigint }` | `ConsolidationRequestsLimitSet(maxConsolidationRequestsLimit, consolidationsPerFrame, frameDurationInSec)` |
+
+### CSM
+
+[CSM event helpers](../../../src/omnibuses/expected-events/cs-module.ts) accept a typed CSModule contract handle, for CSM or CSM 0x02:
+
+| Event helper                                    | Input                              | Expected domain event                                         |
+| ----------------------------------------------- | ---------------------------------- | ------------------------------------------------------------- |
+| `ev.csModule.paused(module, input)`             | `{ duration: bigint }`             | `Paused(duration)`, the maximum uint256 for an infinite pause |
+| `ev.csModule.resumed(module)`                   | none                               | `Resumed()`                                                   |
+| `ev.csModule.topUpQueueLimitSet(module, input)` | `{ limit: bigint, nonce: bigint }` | `TopUpQueueLimitSet(limit)`, then `NonceChanged(nonce)`       |
+
+`nonce` is the module nonce after the call: read `getNonce()` before the execution and add one.
+
 ### Time constraints
 
 [Time constraints event helpers](../../../src/omnibuses/expected-events/time-constraints.ts) accept a typed TimeConstraints contract handle:
 
-| Event helper                                                          | Input                                          | Expected domain event                                |
-| --------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
-| `ev.timeConstraints.timeWithinDayTimeChecked(timeConstraints, input)` | `{ startDayTime: number, endDayTime: number }` | `TimeWithinDayTimeChecked(startDayTime, endDayTime)` |
+| Event helper                                                            | Input                                          | Expected domain event                                |
+| ----------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------- |
+| `ev.timeConstraints.timeWithinDayTimeChecked(timeConstraints, input)`   | `{ startDayTime: number, endDayTime: number }` | `TimeWithinDayTimeChecked(startDayTime, endDayTime)` |
+| `ev.timeConstraints.timeBeforeTimestampChecked(timeConstraints, input)` | `{ timestamp: number }`                        | `TimeBeforeTimestampChecked(timestamp)`              |
 
-Day times are seconds since UTC midnight. `checkTimeWithinDayTimeAndEmit` is a direct call of the DG proposal executor, so register the event with `proposal.call(index, events)` on its own call, outside any Agent forward group.
+Day times are seconds since UTC midnight. `timestamp` is in Unix seconds and exclusive: the check reverts from that second on. `checkTimeWithinDayTimeAndEmit` and `checkTimeBeforeTimestampAndEmit` are direct calls of the DG proposal executor, so register each event with `proposal.call(index, events)` on its own call, outside any Agent forward group.
+
+### MEV-Boost Relay Allowed List
+
+[MEV-Boost Relay Allowed List event helpers](../../../src/omnibuses/expected-events/mev-boost-relay-allowed-list.ts) accept a typed MEVBoostRelayAllowedList contract handle:
+
+| Event helper                                                     | Input                     | Expected domain event         |
+| ---------------------------------------------------------------- | ------------------------- | ----------------------------- |
+| `ev.mevBoostRelayAllowedList.managerChanged(allowedList, input)` | `{ newManager: Address }` | `ManagerChanged(new_manager)` |
+
+`dismiss_manager()` emits it with the zero address.
+
+### Lido
+
+[Lido event helpers](../../../src/omnibuses/expected-events/lido.ts) accept a typed Lido contract handle:
+
+| Event helper                                 | Input                            | Expected domain event                       |
+| -------------------------------------------- | -------------------------------- | ------------------------------------------- |
+| `ev.lido.maxExternalRatioBPSet(lido, input)` | `{ maxExternalRatioBP: bigint }` | `MaxExternalRatioBPSet(maxExternalRatioBP)` |
+
+### Operator grid
+
+[Operator grid event helpers](../../../src/omnibuses/expected-events/operator-grid.ts) accept a typed OperatorGrid contract handle:
+
+| Event helper                                       | Input                                                                                                                            | Expected domain event              |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `ev.operatorGrid.tierUpdated(operatorGrid, input)` | `{ tierId, shareLimit, reserveRatioBP, forcedRebalanceThresholdBP, infraFeeBP, liquidityFeeBP, reservationFeeBP }`, all `bigint` | `TierUpdated` with the same fields |
+
+`alterTiers` emits one `TierUpdated` per tier, in the order of its arguments.

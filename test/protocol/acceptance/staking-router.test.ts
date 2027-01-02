@@ -54,9 +54,10 @@ const configurations = {
         name: "Community Staking",
         stakingModuleFee: 600,
         treasuryFee: 400,
-        stakeShareLimit: 900,
+        // Both share limits lowered from 900 and 1080 by Easy Track motion 1243 on 2027-01-01
+        stakeShareLimit: 850,
         status: 0,
-        priorityExitShareThreshold: 1080,
+        priorityExitShareThreshold: 1020,
         maxDepositsPerBlock: 30n,
         minDepositBlockDistance: 25n,
       },

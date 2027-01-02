@@ -444,7 +444,8 @@ describe("AccountingOracle negative acceptance", function () {
       );
     });
     it("rejects unexpected extra data item count", async function () {
-      const ids = [2, 4, 5, 6, 7, 9, 10, 11];
+      // Operators with validators still to exit: the report adds one exited validator to each
+      const ids = [5, 6, 9, 10, 11, 13, 14, 17];
       const increase = client.getNetworkName() === "hoodi" ? 0n : 1n;
       const items = await Promise.all(
         ids.map(async (id, index) => extraDataItem(index, 2, 1, [id], [(await exited(id)) + increase])),
