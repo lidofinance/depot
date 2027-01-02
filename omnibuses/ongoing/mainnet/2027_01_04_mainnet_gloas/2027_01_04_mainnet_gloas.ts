@@ -223,6 +223,11 @@ const NOT_PQ_REGISTRATION_REQUEST_SETTER_REVERT = encodeErrorResult({
   errorName: "NotPQRegistrationRequestSetter",
 });
 const MODULE_PAUSED_REVERT = encodeErrorResult({ abi: CSModule_ABI, errorName: "ResumedExpected" });
+const TOP_UP_QUEUE_FULL_REVERT = encodeErrorResult({ abi: CSModule_ABI, errorName: "TopUpQueueIsFull" });
+const DEBT_RECALL_NOT_ALLOWED_REVERT = customError("AccessControlUnauthorizedAccount(address,bytes32)", [
+  VAULTS_ADAPTER,
+  REDEMPTION_MASTER_ROLE,
+]);
 const EXECUTION_DEADLINE_PASSED_REVERT = encodeErrorResult({
   abi: TimeConstraints_ABI,
   errorName: "TimestampPassed",
@@ -498,6 +503,17 @@ async function simulateCreateNodeOperator(client: DevRpcClient, module: Contract
   );
 }
 
+// Deposits one key more than the top-up queue can hold with the previous limit
+async function simulateDepositOverPreviousQueueLimit(client: DevRpcClient) {
+  const [, , queueLength] = await client.read(contracts.csm0x02, "getTopUpQueue");
+  return client.simulate(
+    contracts.csm0x02,
+    "obtainDepositData",
+    [PREVIOUS_CSM0X02_TOP_UP_QUEUE_LIMIT - queueLength + 1n, "0x"],
+    { from: STAKING_ROUTER },
+  );
+}
+
 async function simulateCommitteeAllowPair(client: DevRpcClient) {
   return client.simulate(
     contract(consolidationMigratorAbi, CONSOLIDATION_MIGRATOR),
@@ -588,6 +604,35 @@ async function simulateRecallDebtMotion(client: DevRpcClient) {
     ],
     { from: STVAULTS_COMMITTEE },
   );
+}
+
+async function findVaultWithDebt(client: DevRpcClient) {
+  const vaultsCount = await client.read(contracts.vaultHub, "vaultsCount");
+  for (let index = 1n; index <= vaultsCount; index++) {
+    const vault = await client.read(contracts.vaultHub, "vaultByIndex", [index]);
+    const { liabilityShares } = await client.read(contracts.vaultHub, "vaultRecord", [vault]);
+    if (liabilityShares > 0n && !(await client.read(contracts.vaultHub, "isPendingDisconnect", [vault]))) {
+      return { vault, liabilityShares };
+    }
+  }
+  throw new Error("No connected vault has a debt");
+}
+
+// The stVaults Committee asks the vault to repay its whole debt
+async function enactRecallDebtMotion(client: DevRpcClient, vault: Address) {
+  const callData = encodeAbiParameters(parseAbiParameters("address[], uint256[]"), [[vault], [0n]]);
+  await client.impersonate(STVAULTS_COMMITTEE, 10n ** 18n);
+  try {
+    await client.write(contracts.easyTrack, "createMotion", [SET_LIABILITY_SHARES_TARGET_FACTORY, callData], {
+      from: STVAULTS_COMMITTEE,
+    });
+    const motion = (await client.read(contracts.easyTrack, "getMotions")).at(-1);
+    assert.isDefined(motion);
+    await client.advanceTime(motion.duration + 1n);
+    await client.write(contracts.easyTrack, "enactMotion", [motion.id, callData], { from: STVAULTS_COMMITTEE });
+  } finally {
+    await client.stopImpersonating(STVAULTS_COMMITTEE);
+  }
 }
 
 async function simulateMintExternalShares(client: DevRpcClient) {
@@ -825,10 +870,18 @@ export default Omnibus.create({
         (await client.read(module, "getResumeSinceTimestamp")) < PAUSE_INFINITELY,
         `${module.label} is already paused indefinitely`,
       );
+      // Without the vote the module accepts new node operators once its current pause expires
+      await client.withSnapshot(async () => {
+        await client.setTime(await client.read(module, "getResumeSinceTimestamp"));
+        await simulateCreateNodeOperator(client, module);
+      });
     }
     await checkRoleMembers(client, CSM0X02, MANAGE_TOP_UP_QUEUE_ROLE, []);
     const [, topUpQueueLimitBefore] = await client.read(contracts.csm0x02, "getTopUpQueue");
     assert.equal(topUpQueueLimitBefore, PREVIOUS_CSM0X02_TOP_UP_QUEUE_LIMIT);
+    await rejects(simulateDepositOverPreviousQueueLimit(client), (error: unknown) =>
+      isRevertedWith(error, TOP_UP_QUEUE_FULL_REVERT),
+    );
     const csm0x02NonceBefore = await client.read(contracts.csm0x02, "getNonce");
     assert.isFalse(await isPaused(client, OLD_CONSOLIDATION_GATEWAY), "Old ConsolidationGateway is paused");
     assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
@@ -981,6 +1034,12 @@ export default Omnibus.create({
     await checkVaultHubCallsRevertWith(client, (account, role) =>
       customError("AccessControlUnauthorizedAccount(address,bytes32)", [account, role]),
     );
+    await client.withSnapshot(async () => {
+      const { vault } = await findVaultWithDebt(client);
+      await rejects(enactRecallDebtMotion(client, vault), (error: unknown) =>
+        isRevertedWith(error, DEBT_RECALL_NOT_ALLOWED_REVERT),
+      );
+    });
     await simulateMintExternalShares(client);
     await simulateConnectNewVault(client);
     assert.isFalse(await isPaused(client, PREDEPOSIT_GUARANTEE));
@@ -1405,11 +1464,22 @@ export default Omnibus.create({
     );
 
     await simulateCommitteeAllowPair(client);
-    for (const module of [contracts.csm, contracts.csm0x02]) {
-      await rejects(simulateCreateNodeOperator(client, module), (error: unknown) =>
-        isRevertedWith(error, MODULE_PAUSED_REVERT),
-      );
-    }
+    // The previous pause would have expired by then
+    await client.withSnapshot(async () => {
+      await client.advanceTime(365 * DAY_SECONDS);
+      for (const module of [contracts.csm, contracts.csm0x02]) {
+        await rejects(simulateCreateNodeOperator(client, module), (error: unknown) =>
+          isRevertedWith(error, MODULE_PAUSED_REVERT),
+        );
+      }
+    });
+    await simulateDepositOverPreviousQueueLimit(client);
+    await client.withSnapshot(async () => {
+      const { vault, liabilityShares } = await findVaultWithDebt(client);
+      assert.equal((await client.read(contracts.vaultHub, "vaultRecord", [vault])).redemptionShares, 0n);
+      await enactRecallDebtMotion(client, vault);
+      assert.equal((await client.read(contracts.vaultHub, "vaultRecord", [vault])).redemptionShares, liabilityShares);
+    });
 
     assert.equal(await client.read(relayAllowedList, "get_manager"), ZERO_ADDRESS);
     assert.equal(await client.read(relayAllowedList, "get_owner"), AGENT);
@@ -1643,7 +1713,6 @@ export default Omnibus.create({
       unchangedParams: DEFAULT_TIER_UNCHANGED_PARAMS,
     });
     await checks.easyTrack.checkFactoryExists(contracts, SET_LIABILITY_SHARES_TARGET_FACTORY);
-    await simulateRecallDebtMotion(client);
     await checkRoleMembers(client, VAULT_HUB, REDEMPTION_MASTER_ROLE, [VAULTS_ADAPTER]);
     await checkRoleMembers(client, VAULT_HUB, VAULT_MASTER_ROLE, [STVAULTS_COMMITTEE]);
     await checks.accessControl.checkOzRoleNotGranted({
