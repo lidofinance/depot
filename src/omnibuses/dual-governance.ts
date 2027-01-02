@@ -1,10 +1,19 @@
-import { TransactionReceipt } from "viem";
+import { decodeFunctionData, toFunctionSelector, TransactionReceipt } from "viem";
 import bytes from "../common/bytes";
 import { contract, getEventAbi } from "../contracts";
 import { DevRpcClient } from "../network";
 import { DualGovernanceConfigProvider_ABI } from "@/abi/DualGovernanceConfigProvider.abi";
+import { TimeConstraints_ABI } from "@/abi/TimeConstraints.abi";
 import { getGovernanceContracts } from "./governance-contracts";
 import { KnownError } from "../common/errors";
+
+const DAY_SECONDS = 24 * 60 * 60;
+// The blocks mined between the alignment and the execution move the chain time a little
+const DAY_TIME_MARGIN = 10 * 60;
+const DAY_TIME_CHECK_SELECTORS = [
+  toFunctionSelector("checkTimeWithinDayTime(uint32,uint32)"),
+  toFunctionSelector("checkTimeWithinDayTimeAndEmit(uint32,uint32)"),
+];
 
 enum DgState {
   NotInitialized = 0,
@@ -62,8 +71,39 @@ async function prepareDualGovernanceState(client: DevRpcClient) {
   }
 }
 
-/** `fromBlock` is the Aragon execution block: logs of proposals executed earlier on chain are searched from it. */
-export async function processPendingProposals(client: DevRpcClient, proposalIds: bigint[], fromBlock: bigint) {
+/** Moves the chain time forward to the daily execution window of the proposal, if it has one and the time is outside it. */
+async function alignWithDayTimeWindow(client: DevRpcClient, proposalId: bigint) {
+  const { timelock } = getGovernanceContracts(client.getNetworkName());
+  const calls = await client.read(timelock, "getProposalCalls", [proposalId]);
+  const check = calls.find(({ payload }) =>
+    DAY_TIME_CHECK_SELECTORS.some((selector) => payload.toLowerCase().startsWith(selector)),
+  );
+  if (!check) {
+    return;
+  }
+
+  const { args } = decodeFunctionData({ abi: TimeConstraints_ABI, data: check.payload });
+  const [startDayTime, endDayTime] = args as readonly [number, number];
+  const chainTime = await client.getChainTime();
+  const dayTime = chainTime % DAY_SECONDS;
+  if (dayTime >= startDayTime && dayTime + DAY_TIME_MARGIN <= endDayTime) {
+    return;
+  }
+
+  const windowStart = chainTime - dayTime + startDayTime;
+  await client.setTime(windowStart > chainTime ? windowStart : windowStart + DAY_SECONDS);
+}
+
+/**
+ * `fromBlock` is the Aragon execution block: logs of proposals executed earlier on chain are searched from it.
+ * With `alignDayTime` a proposal with a daily execution window is executed inside it at any time of the fork block.
+ */
+export async function processPendingProposals(
+  client: DevRpcClient,
+  proposalIds: bigint[],
+  fromBlock: bigint,
+  { alignDayTime = false }: { alignDayTime?: boolean } = {},
+) {
   if (proposalIds.length === 0) {
     return [];
   }
@@ -126,6 +166,9 @@ export async function processPendingProposals(client: DevRpcClient, proposalIds:
     const canExecuteProposal = await client.read(timelock, "canExecute", [proposalId]);
     if (!canExecuteProposal) {
       throw new Error(`Proposal ${proposalId} can not be executed`);
+    }
+    if (alignDayTime) {
+      await alignWithDayTimeWindow(client, proposalId);
     }
     const executeReceipt = await client.write(timelock, "execute", [proposalId], { from: stranger });
 
