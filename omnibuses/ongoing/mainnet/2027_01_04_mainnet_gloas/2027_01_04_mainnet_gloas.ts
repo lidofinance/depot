@@ -766,6 +766,7 @@ export default Omnibus.create({
     await checks.easyTrack.checkFactoryExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
+    await checks.easyTrack.checkFactoryNotExists(contracts, SET_LIABILITY_SHARES_TARGET_FACTORY);
 
     for (const [factory, callData] of await readRelayMotions(client)) {
       await client.simulate(contracts.easyTrack, "createMotion", [factory, callData], {
@@ -804,6 +805,7 @@ export default Omnibus.create({
     await checks.easyTrack.checkFactoryNotExists(contracts, ADD_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryNotExists(contracts, REMOVE_MEV_BOOST_RELAYS_FACTORY);
     await checks.easyTrack.checkFactoryNotExists(contracts, EDIT_MEV_BOOST_RELAY_FACTORY);
+    await checks.easyTrack.checkFactoryExists(contracts, SET_LIABILITY_SHARES_TARGET_FACTORY);
 
     assert.isTrue(await client.read(deployment.omnibus, "isValidVoteScript", [voteId]));
 
@@ -1737,6 +1739,10 @@ export default Omnibus.create({
       unchangedParams: DEFAULT_TIER_UNCHANGED_PARAMS,
     });
     await checks.easyTrack.checkFactoryExists(contracts, SET_LIABILITY_SHARES_TARGET_FACTORY);
+    assert.equal(
+      await client.read(contracts.easyTrack, "evmScriptFactoryPermissions", [SET_LIABILITY_SHARES_TARGET_FACTORY]),
+      SET_LIABILITY_SHARES_TARGET_PERMISSION,
+    );
     await checkRoleMembers(client, VAULT_HUB, REDEMPTION_MASTER_ROLE, [VAULTS_ADAPTER]);
     await checkRoleMembers(client, VAULT_HUB, VAULT_MASTER_ROLE, [STVAULTS_COMMITTEE]);
     await checks.accessControl.checkAragonPermissionNotGranted({
