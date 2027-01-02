@@ -70,8 +70,8 @@ const runScriptsTests = async () => {
 const runDgTests = async () => {
   const repo = "dual-governance";
 
-  // `--load-accounts` collects stETH/wstETH holders first, as DG `.github/workflows/pull-request.yml` does
-  const cmd = ["npm", "run", "test:regressions", "--", "--load-accounts"];
+  // No `--load-accounts`: Blockscout answers 403 to its holder download, so the tests use the lists committed in DG
+  const cmd = ["npm", "run", "test:regressions"];
 
   const config: Docker.ContainerCreateOptions = {
     Env: [`MAINNET_RPC_URL=${getDockerLocalRpcUrl()}`, "DEPLOY_ARTIFACT_FILE_NAME=deploy-artifact-mainnet.toml"],
