@@ -162,9 +162,9 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
     uint256 internal constant VOTE_ITEMS_COUNT = 5;
 
     string internal constant ITEM_TITLE =
-        "Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the CSM pauses, the stVaults sunset and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
+        "Submit a Dual Governance proposal to upgrade protocol to ensure Ethereum's Glamsterdam compatibility (LIP-43), enable PQ Registration (LIP-46), retire on-chain MEV Boost Relay Allowed List, accelerate CMv1 to CMv2 consolidations, indefinitely pause both CSMs, increase CSM 0x02 top-up queue limit, and wind down stVaults";
     string internal constant DG_PROPOSAL_METADATA =
-        "Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); pause CSM and CSM 0x02 indefinitely and raise the top-up queue limit of CSM 0x02; double the restore rate of the ConsolidationGateway request limit and let the Curated Module Committee allow consolidation pairs; sunset stVaults: stop new stETH minting and vault connections, pause PredepositGuarantee indefinitely, let the stVaults Committee recall debt through Easy Track and disconnect vaults; dismiss the manager of the MEV-Boost Relay Allowed List";
+        "Upgrade protocol to ensure Ethereum's Glamsterdam compatibility (LIP-43), enable PQ Registration (LIP-46), retire on-chain MEV Boost Relay Allowed List, accelerate CMv1 to CMv2 consolidations, indefinitely pause both CSMs and increase CSM 0x02 top-up queue limit, wind down stVaults";
 
     constructor() OmnibusBase(VOTING) {}
 

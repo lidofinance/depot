@@ -2,93 +2,93 @@
 
 ## Omnibus Description
 
-Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) and for [LIP-46](https://github.com/lidofinance/lido-improvement-proposals/blob/d09399521d57f4418d1186fba07f520a4402a8b5/LIPS/lip-46.md) (PQ material registration for staking modules). Items, order and titles of the LIP-43 part follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8, since the StakingRouter max top-up per block is not changed on mainnet, item 1.5, which installs the WithdrawalVault implementation of LIP-46, and the execution window of item 1.80, which is 14:00-23:00 instead of 06:00-23:00 UTC. The Hoodi vote has no execution deadline (item 1.81). The title of item 1 also names the PQ material registration, the consolidation changes, the CSM pauses, the stVaults sunset and the dismissal of the MEV-Boost Relay Allowed List manager. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.6-1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Item 1.5 is the LIP-46 part. The new WithdrawalVault implementation carries the changes of both LIPs, and the item also calls `finalizeUpgrade_v4`: the function has no caller check, so it runs in the same call as the upgrade. The roles of the PQ contracts are granted at their deployment. Only the Curated Module Committee pauses and resumes these contracts, so the vote does not register them on CircuitBreaker. The vote does not set the address of the EIP-8483 registration contract: the Curated Module committee sets it once after the vote, and until then every PQ request reverts. Items 1.50-1.68 follow the [Core Staking PQAI plan](https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/10). Item 1.50 lets the Curated Module Committee allow consolidation pairs on ConsolidationMigrator itself, next to Easy Track; it already can disallow them. Items 1.51-1.53 double the restore rate of the request limit of the new ConsolidationGateway from 1 to 2 requests every 30 seconds and keep its maximum of 2900; LIP-43 leaves the limit unchanged. Items 1.54-1.65 pause CSM and CSM 0x02 indefinitely, which stops new node operators and key uploads. The CSM Committee already [paused both modules](https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/12) through CircuitBreaker for 21 days on 2026-12-30. A paused module rejects a new pause, so the vote resumes each module and pauses it again in the same transaction. Items 1.66-1.68 raise the top-up queue limit of CSM 0x02 from 32 to 255, the largest value the module accepts. Items 1.69-1.79 and item 5 are not part of either LIP either: they are the stVaults sunset, following the [stVaults wind-down proposal](https://research.lido.fi/t/wind-down-stvaults/12360). Items 1.69 and 5 let the stVaults Committee recall the debt of vaults (`setLiabilitySharesTarget`) through Easy Track: the committee is the trusted caller of the factory, and its motions call VaultHub through VaultsAdapter, which gets the role. The factory is registered when the vote is enacted, and its motions can be enacted only after the proposal grants the role. Item 1.73 lets the committee disconnect vaults (`disconnect`) directly. Items 1.70-1.72 set the max external ratio on Lido from 3000 to 0 basis points, so vaults cannot mint new stETH. Items 1.74-1.76 raise the share limit of the default tier to `type(uint96).max`: VaultHub rejects a connection with a share limit above 10% of all stETH shares, and every new vault connects through the default tier, so new connections revert. Items 1.77-1.79 pause PredepositGuarantee indefinitely: predeposits, validator activations, top-ups, proofs and the withdrawals of node operator balances and guarantor refunds revert until it is resumed. Its pause role is not the `PAUSE_ROLE` of CSM. Item 1.71 must stay before item 1.75: in the other order the default tier has no cap while minting is still open. The vote has no per-vault calls, since a vault that disconnects before the execution would make the proposal fail. Item 1.49 and items 2-4 are not part of either LIP: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
+Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) and for [LIP-46](https://github.com/lidofinance/lido-improvement-proposals/blob/d09399521d57f4418d1186fba07f520a4402a8b5/LIPS/lip-46.md) (PQ material registration for staking modules). Items, order and titles of the LIP-43 part follow the executed Hoodi vote `omnibuses/archive/hoodi/2026_12_11_hoodi_gloas`, except its item 1.8, since the StakingRouter max top-up per block is not changed on mainnet, item 1.1.5, which installs the WithdrawalVault implementation of LIP-46, and the execution window of item 1.4, which is 14:00-23:00 instead of 06:00-23:00 UTC. The Hoodi vote has no execution deadline (item 1.5). The title of item 1 also names the PQ material registration, the consolidation changes, the CSM pauses, the stVaults sunset and the dismissal of the MEV-Boost Relay Allowed List manager. The values of the sanity limits and of the ValidatorsExitBusOracle report limit are the ones LIP-43 specifies. In the replacement blocks (items 1.1.6-1.1.27) the old contract is revoked and unregistered first, then the new one is granted and registered. Item 1.1.5 is the LIP-46 part. The new WithdrawalVault implementation carries the changes of both LIPs, and the item also calls `finalizeUpgrade_v4`: the function has no caller check, so it runs in the same call as the upgrade. The roles of the PQ contracts are granted at their deployment. Only the Curated Module Committee pauses and resumes these contracts, so the vote does not register them on CircuitBreaker. The vote does not set the address of the EIP-8483 registration contract: the Curated Module committee sets it once after the vote, and until then every PQ request reverts. Items 1.2.1-1.2.19 follow the [Core Staking PQAI plan](https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/10). Item 1.2.1 lets the Curated Module Committee allow consolidation pairs on ConsolidationMigrator itself, next to Easy Track; it already can disallow them. Items 1.2.2-1.2.4 double the restore rate of the request limit of the new ConsolidationGateway from 1 to 2 requests every 30 seconds and keep its maximum of 2900; LIP-43 leaves the limit unchanged. Items 1.2.5-1.2.16 pause CSM and CSM 0x02 indefinitely, which stops new node operators and key uploads. The CSM Committee already [paused both modules](https://research.lido.fi/t/lido-core-staking-pqai-plan/12348/12) through CircuitBreaker for 21 days on 2026-12-30. A paused module rejects a new pause, so the vote resumes each module and pauses it again in the same transaction. Items 1.2.17-1.2.19 raise the top-up queue limit of CSM 0x02 from 32 to 255, the largest value the module accepts. Items 1.3.1-1.3.11 and item 5 are not part of either LIP either: they are the stVaults sunset, following the [stVaults wind-down proposal](https://research.lido.fi/t/wind-down-stvaults/12360). Items 1.3.1 and 5 let the stVaults Committee recall the debt of vaults (`setLiabilitySharesTarget`) through Easy Track: the committee is the trusted caller of the factory, and its motions call VaultHub through VaultsAdapter, which gets the role. The factory is registered when the vote is enacted, and its motions can be enacted only after the proposal grants the role. Item 1.3.5 lets the committee disconnect vaults (`disconnect`) directly. Items 1.3.2-1.3.4 set the max external ratio on Lido from 3000 to 0 basis points, so vaults cannot mint new stETH. Items 1.3.6-1.3.8 raise the share limit of the default tier to `type(uint96).max`: VaultHub rejects a connection with a share limit above 10% of all stETH shares, and every new vault connects through the default tier, so new connections revert. Items 1.3.9-1.3.11 pause PredepositGuarantee indefinitely: predeposits, validator activations, top-ups, proofs and the withdrawals of node operator balances and guarantor refunds revert until it is resumed. Its pause role is not the `PAUSE_ROLE` of CSM. Item 1.3.3 must stay before item 1.3.7: in the other order the default tier has no cap while minting is still open. The vote has no per-vault calls, since a vault that disconnects before the execution would make the proposal fail. Item 1.1.49 and items 2-4 are not part of either LIP: they dismiss the manager of the MEV-Boost Relay Allowed List and remove the three Easy Track factories through which the Relay Maintenance Committee manages the list, following the [updated MEV policy proposal](https://research.lido.fi/t/proposal-updated-mev-policy-for-lido/12183).
 
 <!-- OMNIBUS_DESCRIPTION -->
 
-1. Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the CSM pauses, the stVaults sunset and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance
+1. Submit a Dual Governance proposal to upgrade protocol to ensure Ethereum's Glamsterdam compatibility (LIP-43), enable PQ Registration (LIP-46), retire on-chain MEV Boost Relay Allowed List, accelerate CMv1 to CMv2 consolidations, indefinitely pause both CSMs, increase CSM 0x02 top-up queue limit, and wind down stVaults
 
-   1.1. Upgrade LidoLocator implementation
-   1.2. Upgrade PredepositGuarantee implementation
-   1.3. Upgrade TopUpGateway implementation
-   1.4. Upgrade ConsolidationBus implementation
-   1.5. Upgrade WithdrawalVault implementation for Gloas (LIP-43) and PQ material registration (LIP-46), and finalize the upgrade to version 4
-   1.6. Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier
-   1.7. Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier
-   1.8. Unregister the old ConsolidationGateway from CircuitBreaker
-   1.9. Register the new ConsolidationGateway on CircuitBreaker
-   1.10. Revoke VERIFIER_ROLE on CSM from the old CSM Verifier
-   1.11. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM from the old CSM Verifier
-   1.12. Unregister the old CSM Verifier from CircuitBreaker
-   1.13. Grant VERIFIER_ROLE on CSM to the new CSM Verifier
-   1.14. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier
-   1.15. Register the new CSM Verifier on CircuitBreaker
-   1.16. Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
-   1.17. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
-   1.18. Unregister the old CSM 0x02 Verifier from CircuitBreaker
-   1.19. Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
-   1.20. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
-   1.21. Register the new CSM 0x02 Verifier on CircuitBreaker
-   1.22. Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
-   1.23. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
-   1.24. Unregister the old Curated Module v2 Verifier from CircuitBreaker
-   1.25. Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
-   1.26. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
-   1.27. Register the new Curated Module v2 Verifier on CircuitBreaker
-   1.28. Grant EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle to Aragon Agent
-   1.29. Set the max validators per report on ValidatorsExitBusOracle to 500
-   1.30. Revoke EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle from Aragon Agent
-   1.31. Grant ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker to Aragon Agent
-   1.32. Update OracleReportSanityChecker limits: exited 411975, consolidation 205875, max exit requested 11520
-   1.33. Revoke ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker from Aragon Agent
-   1.34. Grant MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle to Aragon Agent
-   1.35. Set the AccountingOracle consensus version to 7
-   1.36. Revoke MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle from Aragon Agent
-   1.37. Grant MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle to Aragon Agent
-   1.38. Set the ValidatorsExitBusOracle consensus version to 6
-   1.39. Revoke MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle from Aragon Agent
-   1.40. Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle to Aragon Agent
-   1.41. Set the CSM FeeOracle consensus version to 5
-   1.42. Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle from Aragon Agent
-   1.43. Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle to Aragon Agent
-   1.44. Set the CSM 0x02 FeeOracle consensus version to 5
-   1.45. Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle from Aragon Agent
-   1.46. Grant MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle to Aragon Agent
-   1.47. Set the Curated Module v2 FeeOracle consensus version to 5
-   1.48. Revoke MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle from Aragon Agent
-   1.49. Dismiss the manager of the MEV-Boost Relay Allowed List
-   1.50. Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee
-   1.51. Grant CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway to Aragon Agent
-   1.52. Set the request limit on the new ConsolidationGateway: max 2900, 2 per 30 seconds
-   1.53. Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent
-   1.54. Grant RESUME_ROLE on CSM to Aragon Agent
-   1.55. Resume CSM
-   1.56. Revoke RESUME_ROLE on CSM from Aragon Agent
-   1.57. Grant PAUSE_ROLE on CSM to Aragon Agent
-   1.58. Pause CSM indefinitely
-   1.59. Revoke PAUSE_ROLE on CSM from Aragon Agent
-   1.60. Grant RESUME_ROLE on CSM 0x02 to Aragon Agent
-   1.61. Resume CSM 0x02
-   1.62. Revoke RESUME_ROLE on CSM 0x02 from Aragon Agent
-   1.63. Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent
-   1.64. Pause CSM 0x02 indefinitely
-   1.65. Revoke PAUSE_ROLE on CSM 0x02 from Aragon Agent
-   1.66. Grant MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 to Aragon Agent
-   1.67. Set the top-up queue limit on CSM 0x02 to 255
-   1.68. Revoke MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 from Aragon Agent
-   1.69. Grant REDEMPTION_MASTER_ROLE on VaultHub to VaultsAdapter
-   1.70. Grant STAKING_CONTROL_ROLE on Lido to Aragon Agent
-   1.71. Set the max external ratio on Lido to 0
-   1.72. Revoke STAKING_CONTROL_ROLE on Lido from Aragon Agent
-   1.73. Grant VAULT_MASTER_ROLE on VaultHub to the stVaults Committee
-   1.74. Grant REGISTRY_ROLE on OperatorGrid to Aragon Agent
-   1.75. Set the default tier share limit on OperatorGrid to the uint96 maximum to block new vault connections
-   1.76. Revoke REGISTRY_ROLE on OperatorGrid from Aragon Agent
-   1.77. Grant PAUSE_ROLE on PredepositGuarantee to Aragon Agent
-   1.78. Pause PredepositGuarantee indefinitely
-   1.79. Revoke PAUSE_ROLE on PredepositGuarantee from Aragon Agent
-   1.80. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
-   1.81. Set time constraint (before 2027-01-19 23:00 UTC) for Dual Governance Proposal execution
+   1.1.1. Upgrade LidoLocator implementation
+   1.1.2. Upgrade PredepositGuarantee implementation
+   1.1.3. Upgrade TopUpGateway implementation
+   1.1.4. Upgrade ConsolidationBus implementation
+   1.1.5. Upgrade WithdrawalVault implementation for Gloas (LIP-43) and PQ material registration (LIP-46), and finalize the upgrade to version 4
+   1.1.6. Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier
+   1.1.7. Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier
+   1.1.8. Unregister the old ConsolidationGateway from CircuitBreaker
+   1.1.9. Register the new ConsolidationGateway on CircuitBreaker
+   1.1.10. Revoke VERIFIER_ROLE on CSM from the old CSM Verifier
+   1.1.11. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM from the old CSM Verifier
+   1.1.12. Unregister the old CSM Verifier from CircuitBreaker
+   1.1.13. Grant VERIFIER_ROLE on CSM to the new CSM Verifier
+   1.1.14. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier
+   1.1.15. Register the new CSM Verifier on CircuitBreaker
+   1.1.16. Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
+   1.1.17. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 from the old CSM 0x02 Verifier
+   1.1.18. Unregister the old CSM 0x02 Verifier from CircuitBreaker
+   1.1.19. Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
+   1.1.20. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier
+   1.1.21. Register the new CSM 0x02 Verifier on CircuitBreaker
+   1.1.22. Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
+   1.1.23. Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 from the old Curated Module v2 Verifier
+   1.1.24. Unregister the old Curated Module v2 Verifier from CircuitBreaker
+   1.1.25. Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
+   1.1.26. Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier
+   1.1.27. Register the new Curated Module v2 Verifier on CircuitBreaker
+   1.1.28. Grant EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle to Aragon Agent
+   1.1.29. Set the max validators per report on ValidatorsExitBusOracle to 500
+   1.1.30. Revoke EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle from Aragon Agent
+   1.1.31. Grant ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker to Aragon Agent
+   1.1.32. Update OracleReportSanityChecker limits: exited 411975, consolidation 205875, max exit requested 11520
+   1.1.33. Revoke ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker from Aragon Agent
+   1.1.34. Grant MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle to Aragon Agent
+   1.1.35. Set the AccountingOracle consensus version to 7
+   1.1.36. Revoke MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle from Aragon Agent
+   1.1.37. Grant MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle to Aragon Agent
+   1.1.38. Set the ValidatorsExitBusOracle consensus version to 6
+   1.1.39. Revoke MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle from Aragon Agent
+   1.1.40. Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle to Aragon Agent
+   1.1.41. Set the CSM FeeOracle consensus version to 5
+   1.1.42. Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle from Aragon Agent
+   1.1.43. Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle to Aragon Agent
+   1.1.44. Set the CSM 0x02 FeeOracle consensus version to 5
+   1.1.45. Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle from Aragon Agent
+   1.1.46. Grant MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle to Aragon Agent
+   1.1.47. Set the Curated Module v2 FeeOracle consensus version to 5
+   1.1.48. Revoke MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle from Aragon Agent
+   1.1.49. Dismiss the manager of the MEV-Boost Relay Allowed List
+   1.2.1. Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee
+   1.2.2. Grant CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway to Aragon Agent
+   1.2.3. Set the request limit on the new ConsolidationGateway: max 2900, 2 per 30 seconds
+   1.2.4. Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent
+   1.2.5. Grant RESUME_ROLE on CSM to Aragon Agent
+   1.2.6. Resume CSM
+   1.2.7. Revoke RESUME_ROLE on CSM from Aragon Agent
+   1.2.8. Grant PAUSE_ROLE on CSM to Aragon Agent
+   1.2.9. Pause CSM indefinitely
+   1.2.10. Revoke PAUSE_ROLE on CSM from Aragon Agent
+   1.2.11. Grant RESUME_ROLE on CSM 0x02 to Aragon Agent
+   1.2.12. Resume CSM 0x02
+   1.2.13. Revoke RESUME_ROLE on CSM 0x02 from Aragon Agent
+   1.2.14. Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent
+   1.2.15. Pause CSM 0x02 indefinitely
+   1.2.16. Revoke PAUSE_ROLE on CSM 0x02 from Aragon Agent
+   1.2.17. Grant MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 to Aragon Agent
+   1.2.18. Set the top-up queue limit on CSM 0x02 to 255
+   1.2.19. Revoke MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 from Aragon Agent
+   1.3.1. Grant REDEMPTION_MASTER_ROLE on VaultHub to VaultsAdapter
+   1.3.2. Grant STAKING_CONTROL_ROLE on Lido to Aragon Agent
+   1.3.3. Set the max external ratio on Lido to 0
+   1.3.4. Revoke STAKING_CONTROL_ROLE on Lido from Aragon Agent
+   1.3.5. Grant VAULT_MASTER_ROLE on VaultHub to the stVaults Committee
+   1.3.6. Grant REGISTRY_ROLE on OperatorGrid to Aragon Agent
+   1.3.7. Set the default tier share limit on OperatorGrid to the uint96 maximum to block new vault connections
+   1.3.8. Revoke REGISTRY_ROLE on OperatorGrid from Aragon Agent
+   1.3.9. Grant PAUSE_ROLE on PredepositGuarantee to Aragon Agent
+   1.3.10. Pause PredepositGuarantee indefinitely
+   1.3.11. Revoke PAUSE_ROLE on PredepositGuarantee from Aragon Agent
+   1.4. Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution
+   1.5. Set time constraint (before 2027-01-19 23:00 UTC) for Dual Governance Proposal execution
 
 2. Remove AddMEVBoostRelays EVM script factory 0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60 from Easy Track
 3. Remove RemoveMEVBoostRelays EVM script factory 0x9721c0f77E3Ea40eD592B9DCf3032DaF269c0306 from Easy Track
@@ -97,7 +97,7 @@ Mainnet vote for the on-chain part of LIP-43 (Glamsterdam/Gloas compatibility) a
 
 <!-- OMNIBUS_DESCRIPTION -->
 
-Items 1.1-1.49 are the 49 calls of one Aragon Agent forward, items 1.50-1.68 the 19 calls of a second one and items 1.69-1.79 the 11 calls of a third one, in this order. Items 1.80 and 1.81 are separate calls of the same proposal, made directly by the Dual Governance executor. Items 2-5 are direct calls of Aragon Voting, outside the Dual Governance proposal: they take effect when the vote is enacted.
+Items 1.1.1-1.1.49 are the 49 calls of one Aragon Agent forward, items 1.2.1-1.2.19 the 19 calls of a second one and items 1.3.1-1.3.11 the 11 calls of a third one, in this order. Items 1.4 and 1.5 are separate calls of the same proposal, made directly by the Dual Governance executor. Items 2-5 are direct calls of Aragon Voting, outside the Dual Governance proposal: they take effect when the vote is enacted.
 
 ## Dual Governance Proposal Descriptions
 
@@ -106,7 +106,7 @@ Items 1.1-1.49 are the 49 calls of one Aragon Agent forward, items 1.50-1.68 the
 ### Item 1
 
 ```text
-Upgrade the protocol on mainnet for the Gloas hard fork (LIP-43): fork-aware verifiers, oracle consensus versions and sanity limits; add the PQ material registration for staking modules (LIP-46); pause CSM and CSM 0x02 indefinitely and raise the top-up queue limit of CSM 0x02; double the restore rate of the ConsolidationGateway request limit and let the Curated Module Committee allow consolidation pairs; sunset stVaults: stop new stETH minting and vault connections, pause PredepositGuarantee indefinitely, let the stVaults Committee recall debt through Easy Track and disconnect vaults; dismiss the manager of the MEV-Boost Relay Allowed List
+Upgrade protocol to ensure Ethereum's Glamsterdam compatibility (LIP-43), enable PQ Registration (LIP-46), retire on-chain MEV Boost Relay Allowed List, accelerate CMv1 to CMv2 consolidations, indefinitely pause both CSMs and increase CSM 0x02 top-up queue limit, wind down stVaults
 ```
 
 <!-- DG_PROPOSAL_DESCRIPTIONS -->
@@ -248,7 +248,7 @@ The addresses the fork test reads or impersonates; the vote does not call them.
 | `MAX_EXTERNAL_RATIO_BP`                                                        | `0` (previous `3000`)                                                                               | https://research.lido.fi/t/wind-down-stvaults/12360: no new stETH minting by vaults                                                                                           |
 | `DEFAULT_TIER_SHARE_LIMIT`                                                     | `type(uint96).max` = `79228162514264337593543950335`                                                | https://research.lido.fi/t/wind-down-stvaults/12360: blocks new vault connections                                                                                             |
 
-`alterTiers` (item 1.75) overwrites all parameters of tier 0 (`DEFAULT_TIER_ID`). The five values after the share limit repeat the current ones, read from `tier(0)` of `OPERATOR_GRID` at mainnet block 26742136: reserve ratio `5000`, forced rebalance threshold `4975`, infra fee `100`, liquidity fee `650`, reservation fee `0` basis points. Read them again before the vote is created and update item 1.75 if any of them changed; the fork test fails on a difference.
+`alterTiers` (item 1.3.7) overwrites all parameters of tier 0 (`DEFAULT_TIER_ID`). The five values after the share limit repeat the current ones, read from `tier(0)` of `OPERATOR_GRID` at mainnet block 26742136: reserve ratio `5000`, forced rebalance threshold `4975`, infra fee `100`, liquidity fee `650`, reservation fee `0` basis points. Read them again before the vote is created and update item 1.3.7 if any of them changed; the fork test fails on a difference.
 
 `setOracleReportLimits` receives this `LimitsList`, in the ABI order. The unchanged fields are the current mainnet values, read from `getOracleReportLimits()` of `ORACLE_REPORT_SANITY_CHECKER` at mainnet block 26677742; the three changed ones are marked and are the values of LIP-43 (https://github.com/lidofinance/lido-improvement-proposals/blob/b3d98d4142b5c2fa47dd3c1498ba348169a0e73f/LIPS/lip-43.md#L345-L347):
 
@@ -271,9 +271,9 @@ The addresses the fork test reads or impersonates; the vote does not call them.
 | `exitedValidatorEthAmountLimit`         | `32`                |
 | `externalPendingBalanceCapEth`          | `300`               |
 
-Execute only while CSM and CSM 0x02 are paused: items 1.55 and 1.61 revert on a module that is not paused, and the whole proposal with them. The current pause of both modules ends at 2027-01-20 12:16:11 UTC, so the last execution window is 2027-01-19, 14:00-23:00 UTC. Item 1.81 makes this deadline final: a proposal that is not executed by then always reverts, even if the modules are paused again later, and its changes need a new vote.
+Execute only while CSM and CSM 0x02 are paused: items 1.2.6 and 1.2.12 revert on a module that is not paused, and the whole proposal with them. The current pause of both modules ends at 2027-01-20 12:16:11 UTC, so the last execution window is 2027-01-19, 14:00-23:00 UTC. Item 1.5 makes this deadline final: a proposal that is not executed by then always reverts, even if the modules are paused again later, and its changes need a new vote.
 
-Execute only while PredepositGuarantee is not paused: item 1.78 reverts on a paused contract, and the whole proposal with it.
+Execute only while PredepositGuarantee is not paused: item 1.3.10 reverts on a paused contract, and the whole proposal with it.
 
 Execute only when no oracle has a report in progress: for AccountingOracle, ValidatorsExitBusOracle and the three FeeOracles, the report of the latest reference slot is processed, including all AccountingOracle extra-data chunks. The daily window only checks time. Reference slots that fall inside or right before the window: ValidatorsExitBusOracle at 16:48:11 and 21:36:11 UTC every day, the CSM FeeOracle at 13:36:11 UTC on 2027-01-18, and the Curated Module v2 FeeOracle at 13:29:47 UTC on 2027-01-25.
 
@@ -287,8 +287,8 @@ npm run abi:sync -- WithdrawalVault --from-file interfaces/WithdrawalVault.json
 
 The rest is already in the repository.
 
-- `IWithdrawalsManagerProxy` (item 1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`; `IWithdrawalVault` (item 1.5, `finalizeUpgrade_v4()`); `IConsolidationGatewayGloas` (item 1.52, `setConsolidationRequestLimit(uint256,uint256,uint256)`); `ICSModule` (items 1.55 and 1.61, `resume()`, items 1.58 and 1.64, `pauseFor(uint256)`, and item 1.67, `setTopUpQueueLimit(uint256)`) and `abi/CSModule.abi.ts`.
-- `ILido` (item 1.71, `setMaxExternalRatioBP(uint256)`) and `IOperatorGrid` (item 1.75, `alterTiers`); `IPredepositGuarantee` (item 1.78, `pauseFor(uint256)`); `IVaultsAdapter` (item 5, `setLiabilitySharesTarget(address,uint256)`). The vote adds the `MaxExternalRatioBPSet` and `TierUpdated` event helpers.
+- `IWithdrawalsManagerProxy` (item 1.1.5, `proxy_upgradeTo(address,bytes)`) and `abi/WithdrawalsManagerProxy.abi.ts`; `IWithdrawalVault` (item 1.1.5, `finalizeUpgrade_v4()`); `IConsolidationGatewayGloas` (item 1.2.3, `setConsolidationRequestLimit(uint256,uint256,uint256)`); `ICSModule` (items 1.2.6 and 1.2.12, `resume()`, items 1.2.9 and 1.2.15, `pauseFor(uint256)`, and item 1.2.18, `setTopUpQueueLimit(uint256)`) and `abi/CSModule.abi.ts`.
+- `ILido` (item 1.3.3, `setMaxExternalRatioBP(uint256)`) and `IOperatorGrid` (item 1.3.7, `alterTiers`); `IPredepositGuarantee` (item 1.3.10, `pauseFor(uint256)`); `IVaultsAdapter` (item 5, `setLiabilitySharesTarget(address,uint256)`). The vote adds the `MaxExternalRatioBPSet` and `TierUpdated` event helpers.
 - Reads of the fork test: `AccessControlEnumerable`, `IPausable`, `ConsolidationGateway`, `ConsolidationGatewayGloas`, `ConsolidationBus`, `WithdrawalVault`. The getters of the redeployed and replaced contracts that the fork test reads (`GLOAS_SLOT`, `WITHDRAWAL_CREDENTIALS` and the constructor values it compares between old and new) are declared in the test itself, as are the methods of the PQ adapters, of the staking modules and of ConsolidationMigrator that it calls.
 - Event ABI of the base oracle event helper (`src/omnibuses/expected-events/base-oracle.ts`): `BaseOracle`.
 - Reads of the acceptance suites: `TopUpGatewayGloas`, `ConsolidationGatewayGloas`.

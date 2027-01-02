@@ -315,7 +315,7 @@ const vaultFactoryAbi = parseAbi([
 ]);
 
 const ITEM_TITLE =
-  "Submit the Gloas upgrade, the PQ material registration, the consolidation changes, the CSM pauses, the stVaults sunset and the dismissal of the MEV-Boost Relay Allowed List manager to Dual Governance";
+  "Submit a Dual Governance proposal to upgrade protocol to ensure Ethereum's Glamsterdam compatibility (LIP-43), enable PQ Registration (LIP-46), retire on-chain MEV Boost Relay Allowed List, accelerate CMv1 to CMv2 consolidations, indefinitely pause both CSMs, increase CSM 0x02 top-up queue limit, and wind down stVaults";
 
 const contracts = {
   acl: contract(ACL_ABI, ACL, "ACL"),
@@ -1099,40 +1099,40 @@ export default Omnibus.create({
     );
 
     proposal.call(0, [
-      // 1.1
+      // 1.1.1
       ev.proxy.upgraded(contracts.locatorProxy, { implementation: NEW_LIDO_LOCATOR_IMPLEMENTATION }),
-      // 1.2
+      // 1.1.2
       ev.proxy.upgraded(contracts.predepositGuaranteeProxy, {
         implementation: NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION,
       }),
-      // 1.3
+      // 1.1.3
       ev.proxy.upgraded(contracts.topUpGatewayProxy, { implementation: NEW_TOP_UP_GATEWAY_IMPLEMENTATION }),
-      // 1.4
+      // 1.1.4
       ev.proxy.upgraded(contracts.consolidationBusProxy, { implementation: NEW_CONSOLIDATION_BUS_IMPLEMENTATION }),
-      // 1.5
+      // 1.1.5
       [
         ...ev.proxy.upgraded(contracts.withdrawalVaultProxy, { implementation: NEW_WITHDRAWAL_VAULT_IMPLEMENTATION }),
         ...ev.proxy.contractVersionSet(contracts.withdrawalVault, { version: WITHDRAWAL_VAULT_VERSION }),
       ],
-      // 1.6
+      // 1.1.6
       ev.accessControl.roleRevoked(stakingRouter, {
         role: REPORT_VALIDATOR_EXITING_STATUS_ROLE,
         from: OLD_VALIDATOR_EXIT_DELAY_VERIFIER,
         sender: AGENT,
       }),
-      // 1.7
+      // 1.1.7
       ev.accessControl.roleGranted(stakingRouter, {
         role: REPORT_VALIDATOR_EXITING_STATUS_ROLE,
         to: NEW_VALIDATOR_EXIT_DELAY_VERIFIER,
         sender: AGENT,
       }),
-      // 1.8
+      // 1.1.8
       ev.circuitBreaker.pauserSet(circuitBreaker, {
         pausable: OLD_CONSOLIDATION_GATEWAY,
         previousPauser: CIRCUIT_BREAKER_COMMITTEE,
         newPauser: ZERO_ADDRESS,
       }),
-      // 1.9
+      // 1.1.9
       [
         ...ev.circuitBreaker.pauserSet(circuitBreaker, {
           pausable: NEW_CONSOLIDATION_GATEWAY,
@@ -1141,29 +1141,29 @@ export default Omnibus.create({
         }),
         ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CIRCUIT_BREAKER_COMMITTEE }),
       ],
-      // 1.10
+      // 1.1.10
       ev.accessControl.roleRevoked(contracts.csm, { role: VERIFIER_ROLE, from: OLD_CSM_VERIFIER, sender: AGENT }),
-      // 1.11
+      // 1.1.11
       ev.accessControl.roleRevoked(contracts.csm, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         from: OLD_CSM_VERIFIER,
         sender: AGENT,
       }),
-      // 1.12
+      // 1.1.12
       ev.circuitBreaker.pauserSet(circuitBreaker, {
         pausable: OLD_CSM_VERIFIER,
         previousPauser: CSM_COMMITTEE,
         newPauser: ZERO_ADDRESS,
       }),
-      // 1.13
+      // 1.1.13
       ev.accessControl.roleGranted(contracts.csm, { role: VERIFIER_ROLE, to: NEW_CSM_VERIFIER, sender: AGENT }),
-      // 1.14
+      // 1.1.14
       ev.accessControl.roleGranted(contracts.csm, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         to: NEW_CSM_VERIFIER,
         sender: AGENT,
       }),
-      // 1.15
+      // 1.1.15
       [
         ...ev.circuitBreaker.pauserSet(circuitBreaker, {
           pausable: NEW_CSM_VERIFIER,
@@ -1172,33 +1172,33 @@ export default Omnibus.create({
         }),
         ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CSM_COMMITTEE }),
       ],
-      // 1.16
+      // 1.1.16
       ev.accessControl.roleRevoked(contracts.csm0x02, {
         role: VERIFIER_ROLE,
         from: OLD_CSM0X02_VERIFIER,
         sender: AGENT,
       }),
-      // 1.17
+      // 1.1.17
       ev.accessControl.roleRevoked(contracts.csm0x02, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         from: OLD_CSM0X02_VERIFIER,
         sender: AGENT,
       }),
-      // 1.18
+      // 1.1.18
       ev.circuitBreaker.pauserSet(circuitBreaker, {
         pausable: OLD_CSM0X02_VERIFIER,
         previousPauser: CSM_COMMITTEE,
         newPauser: ZERO_ADDRESS,
       }),
-      // 1.19
+      // 1.1.19
       ev.accessControl.roleGranted(contracts.csm0x02, { role: VERIFIER_ROLE, to: NEW_CSM0X02_VERIFIER, sender: AGENT }),
-      // 1.20
+      // 1.1.20
       ev.accessControl.roleGranted(contracts.csm0x02, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         to: NEW_CSM0X02_VERIFIER,
         sender: AGENT,
       }),
-      // 1.21
+      // 1.1.21
       [
         ...ev.circuitBreaker.pauserSet(circuitBreaker, {
           pausable: NEW_CSM0X02_VERIFIER,
@@ -1207,29 +1207,29 @@ export default Omnibus.create({
         }),
         ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CSM_COMMITTEE }),
       ],
-      // 1.22
+      // 1.1.22
       ev.accessControl.roleRevoked(contracts.cmV2, { role: VERIFIER_ROLE, from: OLD_CM_V2_VERIFIER, sender: AGENT }),
-      // 1.23
+      // 1.1.23
       ev.accessControl.roleRevoked(contracts.cmV2, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         from: OLD_CM_V2_VERIFIER,
         sender: AGENT,
       }),
-      // 1.24
+      // 1.1.24
       ev.circuitBreaker.pauserSet(circuitBreaker, {
         pausable: OLD_CM_V2_VERIFIER,
         previousPauser: CM_COMMITTEE,
         newPauser: ZERO_ADDRESS,
       }),
-      // 1.25
+      // 1.1.25
       ev.accessControl.roleGranted(contracts.cmV2, { role: VERIFIER_ROLE, to: NEW_CM_V2_VERIFIER, sender: AGENT }),
-      // 1.26
+      // 1.1.26
       ev.accessControl.roleGranted(contracts.cmV2, {
         role: REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
         to: NEW_CM_V2_VERIFIER,
         sender: AGENT,
       }),
-      // 1.27
+      // 1.1.27
       [
         ...ev.circuitBreaker.pauserSet(circuitBreaker, {
           pausable: NEW_CM_V2_VERIFIER,
@@ -1238,25 +1238,25 @@ export default Omnibus.create({
         }),
         ...ev.circuitBreaker.heartbeatUpdated(circuitBreaker, { pauser: CM_COMMITTEE }),
       ],
-      // 1.28
+      // 1.1.28
       ev.accessControl.roleGranted(validatorsExitBusOracle, {
         role: EXIT_REQUEST_LIMIT_MANAGER_ROLE,
         to: AGENT,
         sender: AGENT,
       }),
-      // 1.29
+      // 1.1.29
       ev.validatorsExitBusOracle.maxValidatorsPerReportSet(validatorsExitBusOracle, {
         maxValidatorsPerReport: VEBO_MAX_VALIDATORS_PER_REPORT,
       }),
-      // 1.30
+      // 1.1.30
       ev.accessControl.roleRevoked(validatorsExitBusOracle, {
         role: EXIT_REQUEST_LIMIT_MANAGER_ROLE,
         from: AGENT,
         sender: AGENT,
       }),
-      // 1.31
+      // 1.1.31
       ev.accessControl.roleGranted(sanityChecker, { role: ALL_LIMITS_MANAGER_ROLE, to: AGENT, sender: AGENT }),
-      // 1.32
+      // 1.1.32
       [
         ...ev.oracleReportSanityChecker.exitedEthAmountPerDayLimitSet(sanityChecker, {
           limit: EXITED_ETH_AMOUNT_PER_DAY_LIMIT,
@@ -1268,161 +1268,161 @@ export default Omnibus.create({
           limit: MAX_BALANCE_EXIT_REQUESTED_PER_REPORT_IN_ETH,
         }),
       ],
-      // 1.33
+      // 1.1.33
       ev.accessControl.roleRevoked(sanityChecker, { role: ALL_LIMITS_MANAGER_ROLE, from: AGENT, sender: AGENT }),
-      // 1.34
+      // 1.1.34
       ev.accessControl.roleGranted(accountingOracle, {
         role: MANAGE_CONSENSUS_VERSION_ROLE,
         to: AGENT,
         sender: AGENT,
       }),
-      // 1.35
+      // 1.1.35
       ev.baseOracle.consensusVersionSet(accountingOracle, {
         version: ACCOUNTING_ORACLE_CONSENSUS_VERSION,
         prevVersion: ACCOUNTING_ORACLE_CONSENSUS_VERSION - 1n,
       }),
-      // 1.36
+      // 1.1.36
       ev.accessControl.roleRevoked(accountingOracle, {
         role: MANAGE_CONSENSUS_VERSION_ROLE,
         from: AGENT,
         sender: AGENT,
       }),
-      // 1.37
+      // 1.1.37
       ev.accessControl.roleGranted(validatorsExitBusOracle, {
         role: MANAGE_CONSENSUS_VERSION_ROLE,
         to: AGENT,
         sender: AGENT,
       }),
-      // 1.38
+      // 1.1.38
       ev.baseOracle.consensusVersionSet(validatorsExitBusOracle, {
         version: VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION,
         prevVersion: VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION - 1n,
       }),
-      // 1.39
+      // 1.1.39
       ev.accessControl.roleRevoked(validatorsExitBusOracle, {
         role: MANAGE_CONSENSUS_VERSION_ROLE,
         from: AGENT,
         sender: AGENT,
       }),
-      // 1.40
+      // 1.1.40
       ev.accessControl.roleGranted(csmFeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, to: AGENT, sender: AGENT }),
-      // 1.41
+      // 1.1.41
       ev.baseOracle.consensusVersionSet(csmFeeOracle, {
         version: FEE_ORACLE_CONSENSUS_VERSION,
         prevVersion: FEE_ORACLE_CONSENSUS_VERSION - 1n,
       }),
-      // 1.42
+      // 1.1.42
       ev.accessControl.roleRevoked(csmFeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, from: AGENT, sender: AGENT }),
-      // 1.43
+      // 1.1.43
       ev.accessControl.roleGranted(csm0x02FeeOracle, {
         role: MANAGE_CONSENSUS_VERSION_ROLE,
         to: AGENT,
         sender: AGENT,
       }),
-      // 1.44
+      // 1.1.44
       ev.baseOracle.consensusVersionSet(csm0x02FeeOracle, {
         version: FEE_ORACLE_CONSENSUS_VERSION,
         prevVersion: FEE_ORACLE_CONSENSUS_VERSION - 1n,
       }),
-      // 1.45
+      // 1.1.45
       ev.accessControl.roleRevoked(csm0x02FeeOracle, {
         role: MANAGE_CONSENSUS_VERSION_ROLE,
         from: AGENT,
         sender: AGENT,
       }),
-      // 1.46
+      // 1.1.46
       ev.accessControl.roleGranted(cmV2FeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, to: AGENT, sender: AGENT }),
-      // 1.47
+      // 1.1.47
       ev.baseOracle.consensusVersionSet(cmV2FeeOracle, {
         version: FEE_ORACLE_CONSENSUS_VERSION,
         prevVersion: FEE_ORACLE_CONSENSUS_VERSION - 1n,
       }),
-      // 1.48
+      // 1.1.48
       ev.accessControl.roleRevoked(cmV2FeeOracle, { role: MANAGE_CONSENSUS_VERSION_ROLE, from: AGENT, sender: AGENT }),
-      // 1.49
+      // 1.1.49
       ev.mevBoostRelayAllowedList.managerChanged(relayAllowedList, { newManager: ZERO_ADDRESS }),
     ]);
     proposal.call(1, [
-      // 1.50
+      // 1.2.1
       ev.accessControl.roleGranted(contracts.consolidationMigrator, {
         role: ALLOW_PAIR_ROLE,
         to: CM_COMMITTEE,
         sender: AGENT,
       }),
-      // 1.51
+      // 1.2.2
       ev.accessControl.roleGranted(newConsolidationGateway, {
         role: CONSOLIDATION_LIMIT_MANAGER_ROLE,
         to: AGENT,
         sender: AGENT,
       }),
-      // 1.52
+      // 1.2.3
       ev.consolidationGateway.requestLimitSet(newConsolidationGateway, {
         maxRequests: CONSOLIDATION_MAX_REQUESTS_LIMIT,
         requestsPerFrame: CONSOLIDATION_REQUESTS_PER_FRAME,
         frameDurationInSec: CONSOLIDATION_FRAME_DURATION_IN_SEC,
       }),
-      // 1.53
+      // 1.2.4
       ev.accessControl.roleRevoked(newConsolidationGateway, {
         role: CONSOLIDATION_LIMIT_MANAGER_ROLE,
         from: AGENT,
         sender: AGENT,
       }),
-      // 1.54
+      // 1.2.5
       ev.accessControl.roleGranted(contracts.csm, { role: RESUME_ROLE, to: AGENT, sender: AGENT }),
-      // 1.55
+      // 1.2.6
       ev.csModule.resumed(contracts.csm),
-      // 1.56
+      // 1.2.7
       ev.accessControl.roleRevoked(contracts.csm, { role: RESUME_ROLE, from: AGENT, sender: AGENT }),
-      // 1.57
+      // 1.2.8
       ev.accessControl.roleGranted(contracts.csm, { role: PAUSE_ROLE, to: AGENT, sender: AGENT }),
-      // 1.58
+      // 1.2.9
       ev.csModule.paused(contracts.csm, { duration: PAUSE_INFINITELY }),
-      // 1.59
+      // 1.2.10
       ev.accessControl.roleRevoked(contracts.csm, { role: PAUSE_ROLE, from: AGENT, sender: AGENT }),
-      // 1.60
+      // 1.2.11
       ev.accessControl.roleGranted(contracts.csm0x02, { role: RESUME_ROLE, to: AGENT, sender: AGENT }),
-      // 1.61
+      // 1.2.12
       ev.csModule.resumed(contracts.csm0x02),
-      // 1.62
+      // 1.2.13
       ev.accessControl.roleRevoked(contracts.csm0x02, { role: RESUME_ROLE, from: AGENT, sender: AGENT }),
-      // 1.63
+      // 1.2.14
       ev.accessControl.roleGranted(contracts.csm0x02, { role: PAUSE_ROLE, to: AGENT, sender: AGENT }),
-      // 1.64
+      // 1.2.15
       ev.csModule.paused(contracts.csm0x02, { duration: PAUSE_INFINITELY }),
-      // 1.65
+      // 1.2.16
       ev.accessControl.roleRevoked(contracts.csm0x02, { role: PAUSE_ROLE, from: AGENT, sender: AGENT }),
-      // 1.66
+      // 1.2.17
       ev.accessControl.roleGranted(contracts.csm0x02, { role: MANAGE_TOP_UP_QUEUE_ROLE, to: AGENT, sender: AGENT }),
-      // 1.67
+      // 1.2.18
       ev.csModule.topUpQueueLimitSet(contracts.csm0x02, {
         limit: CSM0X02_TOP_UP_QUEUE_LIMIT,
         nonce: csm0x02NonceBefore + 1n,
       }),
-      // 1.68
+      // 1.2.19
       ev.accessControl.roleRevoked(contracts.csm0x02, { role: MANAGE_TOP_UP_QUEUE_ROLE, from: AGENT, sender: AGENT }),
     ]);
     proposal.call(2, [
-      // 1.69
+      // 1.3.1
       ev.accessControl.roleGranted(contracts.vaultHub, {
         role: REDEMPTION_MASTER_ROLE,
         to: VAULTS_ADAPTER,
         sender: AGENT,
       }),
-      // 1.70
+      // 1.3.2
       ev.accessControl.permissionGranted(contracts.acl, { entity: AGENT, app: LIDO, role: STAKING_CONTROL_ROLE }),
-      // 1.71
+      // 1.3.3
       ev.lido.maxExternalRatioBPSet(contracts.lido, { maxExternalRatioBP: MAX_EXTERNAL_RATIO_BP }),
-      // 1.72
+      // 1.3.4
       ev.accessControl.permissionRevoked(contracts.acl, { entity: AGENT, app: LIDO, role: STAKING_CONTROL_ROLE }),
-      // 1.73
+      // 1.3.5
       ev.accessControl.roleGranted(contracts.vaultHub, {
         role: VAULT_MASTER_ROLE,
         to: STVAULTS_COMMITTEE,
         sender: AGENT,
       }),
-      // 1.74
+      // 1.3.6
       ev.accessControl.roleGranted(contracts.operatorGrid, { role: REGISTRY_ROLE, to: AGENT, sender: AGENT }),
-      // 1.75
+      // 1.3.7
       ev.operatorGrid.tierUpdated(contracts.operatorGrid, {
         tierId: DEFAULT_TIER_ID,
         shareLimit: DEFAULT_TIER_SHARE_LIMIT,
@@ -1432,24 +1432,24 @@ export default Omnibus.create({
         liquidityFeeBP: BigInt(DEFAULT_TIER_UNCHANGED_PARAMS.liquidityFeeBP),
         reservationFeeBP: BigInt(DEFAULT_TIER_UNCHANGED_PARAMS.reservationFeeBP),
       }),
-      // 1.76
+      // 1.3.8
       ev.accessControl.roleRevoked(contracts.operatorGrid, { role: REGISTRY_ROLE, from: AGENT, sender: AGENT }),
-      // 1.77
+      // 1.3.9
       ev.accessControl.roleGranted(contracts.predepositGuarantee, {
         role: PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
         to: AGENT,
         sender: AGENT,
       }),
-      // 1.78
+      // 1.3.10
       ev.csModule.paused(contracts.predepositGuaranteePausable, { duration: PAUSE_INFINITELY }),
-      // 1.79
+      // 1.3.11
       ev.accessControl.roleRevoked(contracts.predepositGuarantee, {
         role: PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
         from: AGENT,
         sender: AGENT,
       }),
     ]);
-    // 1.80
+    // 1.4
     proposal.call(
       3,
       ev.timeConstraints.timeWithinDayTimeChecked(contracts.timeConstraints, {
@@ -1457,7 +1457,7 @@ export default Omnibus.create({
         endDayTime: TIME_WINDOW_TO,
       }),
     );
-    // 1.81
+    // 1.5
     proposal.call(
       4,
       ev.timeConstraints.timeBeforeTimestampChecked(contracts.timeConstraints, { timestamp: EXECUTION_DEADLINE }),
