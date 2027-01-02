@@ -1008,6 +1008,7 @@ export default Omnibus.create({
     await rejects(
       client.read(oracleDaemonConfig, "get", [MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY]),
       (error: unknown) => isRevertedWith(error, VALUE_DOESNT_EXIST_REVERT),
+      `OracleDaemonConfig has ${MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY} set`,
     );
 
     const limitsBefore = await client.read(sanityChecker, "getOracleReportLimits");
@@ -1100,7 +1101,7 @@ export default Omnibus.create({
       await client.setTime(deadlineDayStart + 2 * DAY_SECONDS + EXECUTION_DAY_TIME_INSIDE_WINDOW - afterScheduleDelay);
       await client.impersonate(CIRCUIT_BREAKER, 10n ** 18n);
       for (const module of [contracts.csm, contracts.csm0x02]) {
-        assert.isFalse(await isPaused(client, module.address));
+        assert.isFalse(await isPaused(client, module.address), `The current pause of ${module.label} has not expired`);
         await client.write(module, "pauseFor", [PAUSE_INFINITELY], { from: CIRCUIT_BREAKER });
       }
       await rejects(passProposals(), (error: unknown) => isRevertedWith(error, EXECUTION_DEADLINE_PASSED_REVERT));
@@ -1696,6 +1697,7 @@ export default Omnibus.create({
     await rejects(
       client.read(oracleDaemonConfig, "get", [MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY]),
       (error: unknown) => isRevertedWith(error, VALUE_DOESNT_EXIST_REVERT),
+      `OracleDaemonConfig has ${MAX_VALIDATOR_EXIT_REQUESTS_PER_REPORT_KEY} set`,
     );
 
     assert.deepEqual(await client.read(sanityChecker, "getOracleReportLimits"), ORACLE_REPORT_LIMITS);
