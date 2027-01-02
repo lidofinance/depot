@@ -1778,45 +1778,21 @@ export default Omnibus.create({
       isRevertedWith(error, PREDEPOSIT_GUARANTEE_PAUSED_REVERT),
     );
 
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, ACCOUNTING_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, VALIDATORS_EXIT_BUS_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, CSM_FEE_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, CSM0X02_FEE_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, CM_V2_FEE_ORACLE) },
-      role: MANAGE_CONSENSUS_VERSION_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, VALIDATORS_EXIT_BUS_ORACLE) },
-      role: EXIT_REQUEST_LIMIT_MANAGER_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, ORACLE_REPORT_SANITY_CHECKER) },
-      role: ALL_LIMITS_MANAGER_ROLE,
-      account: AGENT,
-    });
-    await checks.accessControl.checkOzRoleNotGranted({
-      contracts: { accessControl: contract(AccessControl_ABI, OPERATOR_GRID) },
-      role: REGISTRY_ROLE,
-      account: AGENT,
-    });
+    for (const [target, role] of [
+      [ORACLE_REPORT_SANITY_CHECKER, ALL_LIMITS_MANAGER_ROLE],
+      [ACCOUNTING_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [VALIDATORS_EXIT_BUS_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CSM_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CSM0X02_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [CM_V2_FEE_ORACLE, MANAGE_CONSENSUS_VERSION_ROLE],
+      [VALIDATORS_EXIT_BUS_ORACLE, EXIT_REQUEST_LIMIT_MANAGER_ROLE],
+      [OPERATOR_GRID, REGISTRY_ROLE],
+    ] as const) {
+      await checks.accessControl.checkOzRoleNotGranted({
+        contracts: { accessControl: contract(AccessControl_ABI, target) },
+        role,
+        account: AGENT,
+      });
+    }
   },
 });
