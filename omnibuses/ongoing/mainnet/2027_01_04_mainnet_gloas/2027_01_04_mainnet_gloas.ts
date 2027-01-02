@@ -176,6 +176,7 @@ const CONSOLIDATION_REQUESTS_PER_FRAME = 2n;
 const CONSOLIDATION_FRAME_DURATION_IN_SEC = 30n;
 
 const PAUSE_INFINITELY = maxUint256;
+const PREVIOUS_CSM0X02_TOP_UP_QUEUE_LIMIT = 32n;
 const CSM0X02_TOP_UP_QUEUE_LIMIT = 255n;
 
 const MAX_EXTERNAL_RATIO_BP = 0n;
@@ -826,6 +827,8 @@ export default Omnibus.create({
       );
     }
     await checkRoleMembers(client, CSM0X02, MANAGE_TOP_UP_QUEUE_ROLE, []);
+    const [, topUpQueueLimitBefore] = await client.read(contracts.csm0x02, "getTopUpQueue");
+    assert.equal(topUpQueueLimitBefore, PREVIOUS_CSM0X02_TOP_UP_QUEUE_LIMIT);
     const csm0x02NonceBefore = await client.read(contracts.csm0x02, "getNonce");
     assert.isFalse(await isPaused(client, OLD_CONSOLIDATION_GATEWAY), "Old ConsolidationGateway is paused");
     assert.equal(await getPauser(client, OLD_CONSOLIDATION_GATEWAY), CIRCUIT_BREAKER_COMMITTEE);
