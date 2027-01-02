@@ -181,7 +181,13 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
             reservationFeeBP: DEFAULT_TIER_RESERVATION_FEE_BP
         });
 
-        // Two statements: one chain of all vote items nests the compiler output deeper than the dev node can parse
+        // Separate statements: one chain of all vote items nests the compiler output deeper than the dev node can parse
+        ForwardedCallsBuilder memory gloasCalls = ForwardedCallsBuilderUtils.create(49)
+            .directCall(
+                "Upgrade LidoLocator implementation",
+                LIDO_LOCATOR,
+                abi.encodeCall(IOssifiableProxy.proxy__upgradeTo, (NEW_LIDO_LOCATOR_IMPLEMENTATION))
+            );
         VoteCallsBuilder memory calls = VoteCallsBuilderUtils.create(VOTE_ITEMS_COUNT)
             .submitProposal(
                 ITEM_TITLE,
@@ -191,13 +197,7 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
                     .forward(
                         "Forward the Gloas upgrade calls through Aragon Agent",
                         AGENT,
-                        ForwardedCallsBuilderUtils.create(49)
-                            .directCall(
-                                "Upgrade LidoLocator implementation",
-                                LIDO_LOCATOR,
-                                abi.encodeCall(IOssifiableProxy.proxy__upgradeTo, (NEW_LIDO_LOCATOR_IMPLEMENTATION))
-                            )
-                            .directCall(
+                        gloasCalls.directCall(
                                 "Upgrade PredepositGuarantee implementation",
                                 PREDEPOSIT_GUARANTEE,
                                 abi.encodeCall(
