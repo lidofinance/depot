@@ -181,490 +181,451 @@ contract Omnibus_2027_01_04_mainnet_gloas is OmnibusBase {
             reservationFeeBP: DEFAULT_TIER_RESERVATION_FEE_BP
         });
 
-        // Two statements: one chain of all vote items nests the compiler output deeper than the dev node can parse
-        VoteCallsBuilder memory calls = VoteCallsBuilderUtils.create(VOTE_ITEMS_COUNT)
-            .submitProposal(
-                ITEM_TITLE,
-                DG_PROPOSAL_METADATA,
-                DUAL_GOVERNANCE,
-                ProposalCallsBuilderUtils.create(5)
-                    .forward(
-                        "Forward the Gloas upgrade calls through Aragon Agent",
-                        AGENT,
-                        ForwardedCallsBuilderUtils.create(49)
-                            .directCall(
-                                "Upgrade LidoLocator implementation",
-                                LIDO_LOCATOR,
-                                abi.encodeCall(IOssifiableProxy.proxy__upgradeTo, (NEW_LIDO_LOCATOR_IMPLEMENTATION))
-                            )
-                            .directCall(
-                                "Upgrade PredepositGuarantee implementation",
-                                PREDEPOSIT_GUARANTEE,
-                                abi.encodeCall(
-                                    IOssifiableProxy.proxy__upgradeTo, (NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION)
-                                )
-                            )
-                            .directCall(
-                                "Upgrade TopUpGateway implementation",
-                                TOP_UP_GATEWAY,
-                                abi.encodeCall(IOssifiableProxy.proxy__upgradeTo, (NEW_TOP_UP_GATEWAY_IMPLEMENTATION))
-                            )
-                            .directCall(
-                                "Upgrade ConsolidationBus implementation",
-                                CONSOLIDATION_BUS,
-                                abi.encodeCall(
-                                    IOssifiableProxy.proxy__upgradeTo, (NEW_CONSOLIDATION_BUS_IMPLEMENTATION)
-                                )
-                            )
-                            .directCall(
-                                "Upgrade WithdrawalVault implementation for Gloas (LIP-43) and PQ material registration (LIP-46), and finalize the upgrade to version 4",
-                                WITHDRAWAL_VAULT,
-                                abi.encodeCall(
-                                    IWithdrawalsManagerProxy.proxy_upgradeTo,
-                                    (
-                                        NEW_WITHDRAWAL_VAULT_IMPLEMENTATION,
-                                        abi.encodeCall(IWithdrawalVault.finalizeUpgrade_v4, ())
-                                    )
-                                )
-                            )
-                            .revokeRole(
-                                "Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier",
-                                STAKING_ROUTER,
-                                REPORT_VALIDATOR_EXITING_STATUS_ROLE,
-                                OLD_VALIDATOR_EXIT_DELAY_VERIFIER
-                            )
-                            .grantRole(
-                                "Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier",
-                                STAKING_ROUTER,
-                                REPORT_VALIDATOR_EXITING_STATUS_ROLE,
-                                NEW_VALIDATOR_EXIT_DELAY_VERIFIER
-                            )
-                            .directCall(
-                                "Unregister the old ConsolidationGateway from CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(
-                                    ICircuitBreaker.registerPauser, (OLD_CONSOLIDATION_GATEWAY, ZERO_ADDRESS)
-                                )
-                            )
-                            .directCall(
-                                "Register the new ConsolidationGateway on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(
-                                    ICircuitBreaker.registerPauser,
-                                    (NEW_CONSOLIDATION_GATEWAY, CIRCUIT_BREAKER_COMMITTEE)
-                                )
-                            )
-                            .revokeRole(
-                                "Revoke VERIFIER_ROLE on CSM from the old CSM Verifier",
-                                CSM,
-                                VERIFIER_ROLE,
-                                OLD_CSM_VERIFIER
-                            )
-                            .revokeRole(
-                                "Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM from the old CSM Verifier",
-                                CSM,
-                                REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                OLD_CSM_VERIFIER
-                            )
-                            .directCall(
-                                "Unregister the old CSM Verifier from CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CSM_VERIFIER, ZERO_ADDRESS))
-                            )
-                            .grantRole(
-                                "Grant VERIFIER_ROLE on CSM to the new CSM Verifier",
-                                CSM,
-                                VERIFIER_ROLE,
-                                NEW_CSM_VERIFIER
-                            )
-                            .grantRole(
-                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier",
-                                CSM,
-                                REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                NEW_CSM_VERIFIER
-                            )
-                            .directCall(
-                                "Register the new CSM Verifier on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CSM_VERIFIER, CSM_COMMITTEE))
-                            )
-                            .revokeRole(
-                                "Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier",
-                                CSM0X02,
-                                VERIFIER_ROLE,
-                                OLD_CSM0X02_VERIFIER
-                            )
-                            .revokeRole(
-                                "Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 from the old CSM 0x02 Verifier",
-                                CSM0X02,
-                                REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                OLD_CSM0X02_VERIFIER
-                            )
-                            .directCall(
-                                "Unregister the old CSM 0x02 Verifier from CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CSM0X02_VERIFIER, ZERO_ADDRESS))
-                            )
-                            .grantRole(
-                                "Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier",
-                                CSM0X02,
-                                VERIFIER_ROLE,
-                                NEW_CSM0X02_VERIFIER
-                            )
-                            .grantRole(
-                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier",
-                                CSM0X02,
-                                REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                NEW_CSM0X02_VERIFIER
-                            )
-                            .directCall(
-                                "Register the new CSM 0x02 Verifier on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CSM0X02_VERIFIER, CSM_COMMITTEE))
-                            )
-                            .revokeRole(
-                                "Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier",
-                                CM_V2,
-                                VERIFIER_ROLE,
-                                OLD_CM_V2_VERIFIER
-                            )
-                            .revokeRole(
-                                "Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 from the old Curated Module v2 Verifier",
-                                CM_V2,
-                                REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                OLD_CM_V2_VERIFIER
-                            )
-                            .directCall(
-                                "Unregister the old Curated Module v2 Verifier from CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CM_V2_VERIFIER, ZERO_ADDRESS))
-                            )
-                            .grantRole(
-                                "Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier",
-                                CM_V2,
-                                VERIFIER_ROLE,
-                                NEW_CM_V2_VERIFIER
-                            )
-                            .grantRole(
-                                "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier",
-                                CM_V2,
-                                REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
-                                NEW_CM_V2_VERIFIER
-                            )
-                            .directCall(
-                                "Register the new Curated Module v2 Verifier on CircuitBreaker",
-                                CIRCUIT_BREAKER,
-                                abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CM_V2_VERIFIER, CM_COMMITTEE))
-                            )
-                            .grantRole(
-                                "Grant EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle to Aragon Agent",
-                                VALIDATORS_EXIT_BUS_ORACLE,
-                                EXIT_REQUEST_LIMIT_MANAGER_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the max validators per report on ValidatorsExitBusOracle to 500",
-                                VALIDATORS_EXIT_BUS_ORACLE,
-                                abi.encodeCall(
-                                    IValidatorsExitBusOracle.setMaxValidatorsPerReport, (VEBO_MAX_VALIDATORS_PER_REPORT)
-                                )
-                            )
-                            .revokeRole(
-                                "Revoke EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle from Aragon Agent",
-                                VALIDATORS_EXIT_BUS_ORACLE,
-                                EXIT_REQUEST_LIMIT_MANAGER_ROLE,
-                                AGENT
-                            )
-                            .grantRole(
-                                "Grant ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker to Aragon Agent",
-                                ORACLE_REPORT_SANITY_CHECKER,
-                                ALL_LIMITS_MANAGER_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Update OracleReportSanityChecker limits: exited 411975, consolidation 205875, max exit requested 11520",
-                                ORACLE_REPORT_SANITY_CHECKER,
-                                abi.encodeCall(
-                                    IOracleReportSanityChecker.setOracleReportLimits,
-                                    (
-                                        // The unchanged fields are the current mainnet values
-                                        IOracleReportSanityChecker.LimitsList({
-                                            exitedEthAmountPerDayLimit: EXITED_ETH_AMOUNT_PER_DAY_LIMIT,
-                                            appearedEthAmountPerDayLimit: 57_600,
-                                            annualBalanceIncreaseBPLimit: 1_000,
-                                            simulatedShareRateDeviationBPLimit: 50,
-                                            maxBalanceExitRequestedPerReportInEth: MAX_BALANCE_EXIT_REQUESTED_PER_REPORT_IN_ETH,
-                                            maxEffectiveBalanceWeightWCType01: 32,
-                                            maxEffectiveBalanceWeightWCType02: 2_048,
-                                            maxItemsPerExtraDataTransaction: 8,
-                                            maxNodeOperatorsPerExtraDataItem: 24,
-                                            requestTimestampMargin: 7_680,
-                                            maxPositiveTokenRebase: 750_000,
-                                            maxCLBalanceDecreaseBP: 360,
-                                            clBalanceOraclesErrorUpperBPLimit: 50,
-                                            consolidationEthAmountPerDayLimit: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT,
-                                            exitedValidatorEthAmountLimit: 32,
-                                            externalPendingBalanceCapEth: 300
-                                        }),
-                                        SECOND_OPINION_ORACLE
-                                    )
-                                )
-                            )
-                            .revokeRole(
-                                "Revoke ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker from Aragon Agent",
-                                ORACLE_REPORT_SANITY_CHECKER,
-                                ALL_LIMITS_MANAGER_ROLE,
-                                AGENT
-                            )
-                            .grantRole(
-                                "Grant MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle to Aragon Agent",
-                                ACCOUNTING_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the AccountingOracle consensus version to 7",
-                                ACCOUNTING_ORACLE,
-                                abi.encodeCall(
-                                    IAccountingOracle.setConsensusVersion, (ACCOUNTING_ORACLE_CONSENSUS_VERSION)
-                                )
-                            )
-                            .revokeRole(
-                                "Revoke MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle from Aragon Agent",
-                                ACCOUNTING_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .grantRole(
-                                "Grant MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle to Aragon Agent",
-                                VALIDATORS_EXIT_BUS_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the ValidatorsExitBusOracle consensus version to 6",
-                                VALIDATORS_EXIT_BUS_ORACLE,
-                                abi.encodeCall(
-                                    IValidatorsExitBusOracle.setConsensusVersion,
-                                    (VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION)
-                                )
-                            )
-                            .revokeRole(
-                                "Revoke MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle from Aragon Agent",
-                                VALIDATORS_EXIT_BUS_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .grantRole(
-                                "Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle to Aragon Agent",
-                                CSM_FEE_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the CSM FeeOracle consensus version to 5",
-                                CSM_FEE_ORACLE,
-                                abi.encodeCall(ICSFeeOracle.setConsensusVersion, (FEE_ORACLE_CONSENSUS_VERSION))
-                            )
-                            .revokeRole(
-                                "Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle from Aragon Agent",
-                                CSM_FEE_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .grantRole(
-                                "Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle to Aragon Agent",
-                                CSM0X02_FEE_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the CSM 0x02 FeeOracle consensus version to 5",
-                                CSM0X02_FEE_ORACLE,
-                                abi.encodeCall(ICSFeeOracle.setConsensusVersion, (FEE_ORACLE_CONSENSUS_VERSION))
-                            )
-                            .revokeRole(
-                                "Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle from Aragon Agent",
-                                CSM0X02_FEE_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .grantRole(
-                                "Grant MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle to Aragon Agent",
-                                CM_V2_FEE_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the Curated Module v2 FeeOracle consensus version to 5",
-                                CM_V2_FEE_ORACLE,
-                                abi.encodeCall(ICSFeeOracle.setConsensusVersion, (FEE_ORACLE_CONSENSUS_VERSION))
-                            )
-                            .revokeRole(
-                                "Revoke MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle from Aragon Agent",
-                                CM_V2_FEE_ORACLE,
-                                MANAGE_CONSENSUS_VERSION_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Dismiss the manager of the MEV-Boost Relay Allowed List",
-                                RELAY_ALLOWED_LIST,
-                                abi.encodeCall(IMEVBoostRelayAllowedList.dismiss_manager, ())
-                            )
-                    )
-                    .forward(
-                        "Forward the consolidation and CSM calls through Aragon Agent",
-                        AGENT,
-                        ForwardedCallsBuilderUtils.create(19)
-                            .grantRole(
-                                "Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee",
-                                CONSOLIDATION_MIGRATOR,
-                                ALLOW_PAIR_ROLE,
-                                CM_COMMITTEE
-                            )
-                            .grantRole(
-                                "Grant CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway to Aragon Agent",
-                                NEW_CONSOLIDATION_GATEWAY,
-                                CONSOLIDATION_LIMIT_MANAGER_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the request limit on the new ConsolidationGateway: max 2900, 2 per 30 seconds",
-                                NEW_CONSOLIDATION_GATEWAY,
-                                abi.encodeCall(
-                                    IConsolidationGatewayGloas.setConsolidationRequestLimit,
-                                    (
-                                        CONSOLIDATION_MAX_REQUESTS_LIMIT,
-                                        CONSOLIDATION_REQUESTS_PER_FRAME,
-                                        CONSOLIDATION_FRAME_DURATION_IN_SEC
-                                    )
-                                )
-                            )
-                            .revokeRole(
-                                "Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent",
-                                NEW_CONSOLIDATION_GATEWAY,
-                                CONSOLIDATION_LIMIT_MANAGER_ROLE,
-                                AGENT
-                            )
-                            .grantRole("Grant RESUME_ROLE on CSM to Aragon Agent", CSM, RESUME_ROLE, AGENT)
-                            .directCall("Resume CSM", CSM, abi.encodeCall(ICSModule.resume, ()))
-                            .revokeRole("Revoke RESUME_ROLE on CSM from Aragon Agent", CSM, RESUME_ROLE, AGENT)
-                            .grantRole("Grant PAUSE_ROLE on CSM to Aragon Agent", CSM, PAUSE_ROLE, AGENT)
-                            .directCall(
-                                "Pause CSM indefinitely", CSM, abi.encodeCall(ICSModule.pauseFor, (PAUSE_INFINITELY))
-                            )
-                            .revokeRole("Revoke PAUSE_ROLE on CSM from Aragon Agent", CSM, PAUSE_ROLE, AGENT)
-                            .grantRole("Grant RESUME_ROLE on CSM 0x02 to Aragon Agent", CSM0X02, RESUME_ROLE, AGENT)
-                            .directCall("Resume CSM 0x02", CSM0X02, abi.encodeCall(ICSModule.resume, ()))
-                            .revokeRole("Revoke RESUME_ROLE on CSM 0x02 from Aragon Agent", CSM0X02, RESUME_ROLE, AGENT)
-                            .grantRole("Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent", CSM0X02, PAUSE_ROLE, AGENT)
-                            .directCall(
-                                "Pause CSM 0x02 indefinitely",
-                                CSM0X02,
-                                abi.encodeCall(ICSModule.pauseFor, (PAUSE_INFINITELY))
-                            )
-                            .revokeRole("Revoke PAUSE_ROLE on CSM 0x02 from Aragon Agent", CSM0X02, PAUSE_ROLE, AGENT)
-                            .grantRole(
-                                "Grant MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 to Aragon Agent",
-                                CSM0X02,
-                                MANAGE_TOP_UP_QUEUE_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the top-up queue limit on CSM 0x02 to 255",
-                                CSM0X02,
-                                abi.encodeCall(ICSModule.setTopUpQueueLimit, (CSM0X02_TOP_UP_QUEUE_LIMIT))
-                            )
-                            .revokeRole(
-                                "Revoke MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 from Aragon Agent",
-                                CSM0X02,
-                                MANAGE_TOP_UP_QUEUE_ROLE,
-                                AGENT
-                            )
-                    )
-                    .forward(
-                        "Forward the stVaults sunset calls through Aragon Agent",
-                        AGENT,
-                        ForwardedCallsBuilderUtils.create(11)
-                            .grantRole(
-                                "Grant REDEMPTION_MASTER_ROLE on VaultHub to VaultsAdapter",
-                                VAULT_HUB,
-                                REDEMPTION_MASTER_ROLE,
-                                VAULTS_ADAPTER
-                            )
-                            .grantPermission(
-                                "Grant STAKING_CONTROL_ROLE on Lido to Aragon Agent",
-                                ACL,
-                                AGENT,
-                                LIDO,
-                                STAKING_CONTROL_ROLE
-                            )
-                            .directCall(
-                                "Set the max external ratio on Lido to 0",
-                                LIDO,
-                                abi.encodeCall(ILido.setMaxExternalRatioBP, (MAX_EXTERNAL_RATIO_BP))
-                            )
-                            .revokePermission(
-                                "Revoke STAKING_CONTROL_ROLE on Lido from Aragon Agent",
-                                ACL,
-                                AGENT,
-                                LIDO,
-                                STAKING_CONTROL_ROLE
-                            )
-                            .grantRole(
-                                "Grant VAULT_MASTER_ROLE on VaultHub to the stVaults Committee",
-                                VAULT_HUB,
-                                VAULT_MASTER_ROLE,
-                                STVAULTS_COMMITTEE
-                            )
-                            .grantRole(
-                                "Grant REGISTRY_ROLE on OperatorGrid to Aragon Agent",
-                                OPERATOR_GRID,
-                                REGISTRY_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Set the default tier share limit on OperatorGrid to the uint96 maximum to block new vault connections",
-                                OPERATOR_GRID,
-                                abi.encodeCall(IOperatorGrid.alterTiers, (tierIds, tierParams))
-                            )
-                            .revokeRole(
-                                "Revoke REGISTRY_ROLE on OperatorGrid from Aragon Agent",
-                                OPERATOR_GRID,
-                                REGISTRY_ROLE,
-                                AGENT
-                            )
-                            .grantRole(
-                                "Grant PAUSE_ROLE on PredepositGuarantee to Aragon Agent",
-                                PREDEPOSIT_GUARANTEE,
-                                PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
-                                AGENT
-                            )
-                            .directCall(
-                                "Pause PredepositGuarantee indefinitely",
-                                PREDEPOSIT_GUARANTEE,
-                                abi.encodeCall(IPredepositGuarantee.pauseFor, (PAUSE_INFINITELY))
-                            )
-                            .revokeRole(
-                                "Revoke PAUSE_ROLE on PredepositGuarantee from Aragon Agent",
-                                PREDEPOSIT_GUARANTEE,
-                                PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
-                                AGENT
-                            )
+        // Separate statements: one chain of all items nests the compiler output deeper than the dev node can parse
+        ProposalCallsBuilder memory proposalCalls = ProposalCallsBuilderUtils.create(5)
+            .forward(
+                "Forward the Gloas upgrade calls through Aragon Agent",
+                AGENT,
+                ForwardedCallsBuilderUtils.create(49)
+                    .directCall(
+                        "Upgrade LidoLocator implementation",
+                        LIDO_LOCATOR,
+                        abi.encodeCall(IOssifiableProxy.proxy__upgradeTo, (NEW_LIDO_LOCATOR_IMPLEMENTATION))
                     )
                     .directCall(
-                        "Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution",
-                        TIME_CONSTRAINTS,
+                        "Upgrade PredepositGuarantee implementation",
+                        PREDEPOSIT_GUARANTEE,
+                        abi.encodeCall(IOssifiableProxy.proxy__upgradeTo, (NEW_PREDEPOSIT_GUARANTEE_IMPLEMENTATION))
+                    )
+                    .directCall(
+                        "Upgrade TopUpGateway implementation",
+                        TOP_UP_GATEWAY,
+                        abi.encodeCall(IOssifiableProxy.proxy__upgradeTo, (NEW_TOP_UP_GATEWAY_IMPLEMENTATION))
+                    )
+                    .directCall(
+                        "Upgrade ConsolidationBus implementation",
+                        CONSOLIDATION_BUS,
+                        abi.encodeCall(IOssifiableProxy.proxy__upgradeTo, (NEW_CONSOLIDATION_BUS_IMPLEMENTATION))
+                    )
+                    .directCall(
+                        "Upgrade WithdrawalVault implementation for Gloas (LIP-43) and PQ material registration (LIP-46), and finalize the upgrade to version 4",
+                        WITHDRAWAL_VAULT,
                         abi.encodeCall(
-                            ITimeConstraints.checkTimeWithinDayTimeAndEmit, (TIME_WINDOW_FROM, TIME_WINDOW_TO)
+                            IWithdrawalsManagerProxy.proxy_upgradeTo,
+                            (
+                                NEW_WITHDRAWAL_VAULT_IMPLEMENTATION,
+                                abi.encodeCall(IWithdrawalVault.finalizeUpgrade_v4, ())
+                            )
                         )
                     )
+                    .revokeRole(
+                        "Revoke REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter from the old ValidatorExitDelayVerifier",
+                        STAKING_ROUTER,
+                        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+                        OLD_VALIDATOR_EXIT_DELAY_VERIFIER
+                    )
+                    .grantRole(
+                        "Grant REPORT_VALIDATOR_EXITING_STATUS_ROLE on StakingRouter to the new ValidatorExitDelayVerifier",
+                        STAKING_ROUTER,
+                        REPORT_VALIDATOR_EXITING_STATUS_ROLE,
+                        NEW_VALIDATOR_EXIT_DELAY_VERIFIER
+                    )
                     .directCall(
-                        "Set time constraint (before 2027-01-19 23:00 UTC) for Dual Governance Proposal execution",
-                        TIME_CONSTRAINTS,
-                        abi.encodeCall(ITimeConstraints.checkTimeBeforeTimestampAndEmit, (EXECUTION_DEADLINE))
+                        "Unregister the old ConsolidationGateway from CircuitBreaker",
+                        CIRCUIT_BREAKER,
+                        abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CONSOLIDATION_GATEWAY, ZERO_ADDRESS))
+                    )
+                    .directCall(
+                        "Register the new ConsolidationGateway on CircuitBreaker",
+                        CIRCUIT_BREAKER,
+                        abi.encodeCall(
+                            ICircuitBreaker.registerPauser, (NEW_CONSOLIDATION_GATEWAY, CIRCUIT_BREAKER_COMMITTEE)
+                        )
+                    )
+                    .revokeRole(
+                        "Revoke VERIFIER_ROLE on CSM from the old CSM Verifier", CSM, VERIFIER_ROLE, OLD_CSM_VERIFIER
+                    )
+                    .revokeRole(
+                        "Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM from the old CSM Verifier",
+                        CSM,
+                        REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+                        OLD_CSM_VERIFIER
+                    )
+                    .directCall(
+                        "Unregister the old CSM Verifier from CircuitBreaker",
+                        CIRCUIT_BREAKER,
+                        abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CSM_VERIFIER, ZERO_ADDRESS))
+                    )
+                    .grantRole(
+                        "Grant VERIFIER_ROLE on CSM to the new CSM Verifier", CSM, VERIFIER_ROLE, NEW_CSM_VERIFIER
+                    )
+                    .grantRole(
+                        "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM to the new CSM Verifier",
+                        CSM,
+                        REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+                        NEW_CSM_VERIFIER
+                    )
+                    .directCall(
+                        "Register the new CSM Verifier on CircuitBreaker",
+                        CIRCUIT_BREAKER,
+                        abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CSM_VERIFIER, CSM_COMMITTEE))
+                    )
+                    .revokeRole(
+                        "Revoke VERIFIER_ROLE on CSM 0x02 from the old CSM 0x02 Verifier",
+                        CSM0X02,
+                        VERIFIER_ROLE,
+                        OLD_CSM0X02_VERIFIER
+                    )
+                    .revokeRole(
+                        "Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 from the old CSM 0x02 Verifier",
+                        CSM0X02,
+                        REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+                        OLD_CSM0X02_VERIFIER
+                    )
+                    .directCall(
+                        "Unregister the old CSM 0x02 Verifier from CircuitBreaker",
+                        CIRCUIT_BREAKER,
+                        abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CSM0X02_VERIFIER, ZERO_ADDRESS))
+                    )
+                    .grantRole(
+                        "Grant VERIFIER_ROLE on CSM 0x02 to the new CSM 0x02 Verifier",
+                        CSM0X02,
+                        VERIFIER_ROLE,
+                        NEW_CSM0X02_VERIFIER
+                    )
+                    .grantRole(
+                        "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on CSM 0x02 to the new CSM 0x02 Verifier",
+                        CSM0X02,
+                        REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+                        NEW_CSM0X02_VERIFIER
+                    )
+                    .directCall(
+                        "Register the new CSM 0x02 Verifier on CircuitBreaker",
+                        CIRCUIT_BREAKER,
+                        abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CSM0X02_VERIFIER, CSM_COMMITTEE))
+                    )
+                    .revokeRole(
+                        "Revoke VERIFIER_ROLE on Curated Module v2 from the old Curated Module v2 Verifier",
+                        CM_V2,
+                        VERIFIER_ROLE,
+                        OLD_CM_V2_VERIFIER
+                    )
+                    .revokeRole(
+                        "Revoke REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 from the old Curated Module v2 Verifier",
+                        CM_V2,
+                        REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+                        OLD_CM_V2_VERIFIER
+                    )
+                    .directCall(
+                        "Unregister the old Curated Module v2 Verifier from CircuitBreaker",
+                        CIRCUIT_BREAKER,
+                        abi.encodeCall(ICircuitBreaker.registerPauser, (OLD_CM_V2_VERIFIER, ZERO_ADDRESS))
+                    )
+                    .grantRole(
+                        "Grant VERIFIER_ROLE on Curated Module v2 to the new Curated Module v2 Verifier",
+                        CM_V2,
+                        VERIFIER_ROLE,
+                        NEW_CM_V2_VERIFIER
+                    )
+                    .grantRole(
+                        "Grant REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE on Curated Module v2 to the new Curated Module v2 Verifier",
+                        CM_V2,
+                        REPORT_REGULAR_WITHDRAWN_VALIDATORS_ROLE,
+                        NEW_CM_V2_VERIFIER
+                    )
+                    .directCall(
+                        "Register the new Curated Module v2 Verifier on CircuitBreaker",
+                        CIRCUIT_BREAKER,
+                        abi.encodeCall(ICircuitBreaker.registerPauser, (NEW_CM_V2_VERIFIER, CM_COMMITTEE))
+                    )
+                    .grantRole(
+                        "Grant EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle to Aragon Agent",
+                        VALIDATORS_EXIT_BUS_ORACLE,
+                        EXIT_REQUEST_LIMIT_MANAGER_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Set the max validators per report on ValidatorsExitBusOracle to 500",
+                        VALIDATORS_EXIT_BUS_ORACLE,
+                        abi.encodeCall(
+                            IValidatorsExitBusOracle.setMaxValidatorsPerReport, (VEBO_MAX_VALIDATORS_PER_REPORT)
+                        )
+                    )
+                    .revokeRole(
+                        "Revoke EXIT_REQUEST_LIMIT_MANAGER_ROLE on ValidatorsExitBusOracle from Aragon Agent",
+                        VALIDATORS_EXIT_BUS_ORACLE,
+                        EXIT_REQUEST_LIMIT_MANAGER_ROLE,
+                        AGENT
+                    )
+                    .grantRole(
+                        "Grant ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker to Aragon Agent",
+                        ORACLE_REPORT_SANITY_CHECKER,
+                        ALL_LIMITS_MANAGER_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Update OracleReportSanityChecker limits: exited 411975, consolidation 205875, max exit requested 11520",
+                        ORACLE_REPORT_SANITY_CHECKER,
+                        abi.encodeCall(
+                            IOracleReportSanityChecker.setOracleReportLimits,
+                            (
+                                // The unchanged fields are the current mainnet values
+                                IOracleReportSanityChecker.LimitsList({
+                                    exitedEthAmountPerDayLimit: EXITED_ETH_AMOUNT_PER_DAY_LIMIT,
+                                    appearedEthAmountPerDayLimit: 57_600,
+                                    annualBalanceIncreaseBPLimit: 1_000,
+                                    simulatedShareRateDeviationBPLimit: 50,
+                                    maxBalanceExitRequestedPerReportInEth: MAX_BALANCE_EXIT_REQUESTED_PER_REPORT_IN_ETH,
+                                    maxEffectiveBalanceWeightWCType01: 32,
+                                    maxEffectiveBalanceWeightWCType02: 2_048,
+                                    maxItemsPerExtraDataTransaction: 8,
+                                    maxNodeOperatorsPerExtraDataItem: 24,
+                                    requestTimestampMargin: 7_680,
+                                    maxPositiveTokenRebase: 750_000,
+                                    maxCLBalanceDecreaseBP: 360,
+                                    clBalanceOraclesErrorUpperBPLimit: 50,
+                                    consolidationEthAmountPerDayLimit: CONSOLIDATION_ETH_AMOUNT_PER_DAY_LIMIT,
+                                    exitedValidatorEthAmountLimit: 32,
+                                    externalPendingBalanceCapEth: 300
+                                }),
+                                SECOND_OPINION_ORACLE
+                            )
+                        )
+                    )
+                    .revokeRole(
+                        "Revoke ALL_LIMITS_MANAGER_ROLE on OracleReportSanityChecker from Aragon Agent",
+                        ORACLE_REPORT_SANITY_CHECKER,
+                        ALL_LIMITS_MANAGER_ROLE,
+                        AGENT
+                    )
+                    .grantRole(
+                        "Grant MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle to Aragon Agent",
+                        ACCOUNTING_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Set the AccountingOracle consensus version to 7",
+                        ACCOUNTING_ORACLE,
+                        abi.encodeCall(IAccountingOracle.setConsensusVersion, (ACCOUNTING_ORACLE_CONSENSUS_VERSION))
+                    )
+                    .revokeRole(
+                        "Revoke MANAGE_CONSENSUS_VERSION_ROLE on AccountingOracle from Aragon Agent",
+                        ACCOUNTING_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .grantRole(
+                        "Grant MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle to Aragon Agent",
+                        VALIDATORS_EXIT_BUS_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Set the ValidatorsExitBusOracle consensus version to 6",
+                        VALIDATORS_EXIT_BUS_ORACLE,
+                        abi.encodeCall(
+                            IValidatorsExitBusOracle.setConsensusVersion, (VALIDATORS_EXIT_BUS_ORACLE_CONSENSUS_VERSION)
+                        )
+                    )
+                    .revokeRole(
+                        "Revoke MANAGE_CONSENSUS_VERSION_ROLE on ValidatorsExitBusOracle from Aragon Agent",
+                        VALIDATORS_EXIT_BUS_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .grantRole(
+                        "Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle to Aragon Agent",
+                        CSM_FEE_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Set the CSM FeeOracle consensus version to 5",
+                        CSM_FEE_ORACLE,
+                        abi.encodeCall(ICSFeeOracle.setConsensusVersion, (FEE_ORACLE_CONSENSUS_VERSION))
+                    )
+                    .revokeRole(
+                        "Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM FeeOracle from Aragon Agent",
+                        CSM_FEE_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .grantRole(
+                        "Grant MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle to Aragon Agent",
+                        CSM0X02_FEE_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Set the CSM 0x02 FeeOracle consensus version to 5",
+                        CSM0X02_FEE_ORACLE,
+                        abi.encodeCall(ICSFeeOracle.setConsensusVersion, (FEE_ORACLE_CONSENSUS_VERSION))
+                    )
+                    .revokeRole(
+                        "Revoke MANAGE_CONSENSUS_VERSION_ROLE on CSM 0x02 FeeOracle from Aragon Agent",
+                        CSM0X02_FEE_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .grantRole(
+                        "Grant MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle to Aragon Agent",
+                        CM_V2_FEE_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Set the Curated Module v2 FeeOracle consensus version to 5",
+                        CM_V2_FEE_ORACLE,
+                        abi.encodeCall(ICSFeeOracle.setConsensusVersion, (FEE_ORACLE_CONSENSUS_VERSION))
+                    )
+                    .revokeRole(
+                        "Revoke MANAGE_CONSENSUS_VERSION_ROLE on Curated Module v2 FeeOracle from Aragon Agent",
+                        CM_V2_FEE_ORACLE,
+                        MANAGE_CONSENSUS_VERSION_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Dismiss the manager of the MEV-Boost Relay Allowed List",
+                        RELAY_ALLOWED_LIST,
+                        abi.encodeCall(IMEVBoostRelayAllowedList.dismiss_manager, ())
                     )
             );
+        proposalCalls = proposalCalls.forward(
+                "Forward the consolidation and CSM calls through Aragon Agent",
+                AGENT,
+                ForwardedCallsBuilderUtils.create(19)
+                    .grantRole(
+                        "Grant ALLOW_PAIR_ROLE on ConsolidationMigrator to the Curated Module Committee",
+                        CONSOLIDATION_MIGRATOR,
+                        ALLOW_PAIR_ROLE,
+                        CM_COMMITTEE
+                    )
+                    .grantRole(
+                        "Grant CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway to Aragon Agent",
+                        NEW_CONSOLIDATION_GATEWAY,
+                        CONSOLIDATION_LIMIT_MANAGER_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Set the request limit on the new ConsolidationGateway: max 2900, 2 per 30 seconds",
+                        NEW_CONSOLIDATION_GATEWAY,
+                        abi.encodeCall(
+                            IConsolidationGatewayGloas.setConsolidationRequestLimit,
+                            (
+                                CONSOLIDATION_MAX_REQUESTS_LIMIT,
+                                CONSOLIDATION_REQUESTS_PER_FRAME,
+                                CONSOLIDATION_FRAME_DURATION_IN_SEC
+                            )
+                        )
+                    )
+                    .revokeRole(
+                        "Revoke CONSOLIDATION_LIMIT_MANAGER_ROLE on the new ConsolidationGateway from Aragon Agent",
+                        NEW_CONSOLIDATION_GATEWAY,
+                        CONSOLIDATION_LIMIT_MANAGER_ROLE,
+                        AGENT
+                    )
+                    .grantRole("Grant RESUME_ROLE on CSM to Aragon Agent", CSM, RESUME_ROLE, AGENT)
+                    .directCall("Resume CSM", CSM, abi.encodeCall(ICSModule.resume, ()))
+                    .revokeRole("Revoke RESUME_ROLE on CSM from Aragon Agent", CSM, RESUME_ROLE, AGENT)
+                    .grantRole("Grant PAUSE_ROLE on CSM to Aragon Agent", CSM, PAUSE_ROLE, AGENT)
+                    .directCall("Pause CSM indefinitely", CSM, abi.encodeCall(ICSModule.pauseFor, (PAUSE_INFINITELY)))
+                    .revokeRole("Revoke PAUSE_ROLE on CSM from Aragon Agent", CSM, PAUSE_ROLE, AGENT)
+                    .grantRole("Grant RESUME_ROLE on CSM 0x02 to Aragon Agent", CSM0X02, RESUME_ROLE, AGENT)
+                    .directCall("Resume CSM 0x02", CSM0X02, abi.encodeCall(ICSModule.resume, ()))
+                    .revokeRole("Revoke RESUME_ROLE on CSM 0x02 from Aragon Agent", CSM0X02, RESUME_ROLE, AGENT)
+                    .grantRole("Grant PAUSE_ROLE on CSM 0x02 to Aragon Agent", CSM0X02, PAUSE_ROLE, AGENT)
+                    .directCall(
+                        "Pause CSM 0x02 indefinitely", CSM0X02, abi.encodeCall(ICSModule.pauseFor, (PAUSE_INFINITELY))
+                    )
+                    .revokeRole("Revoke PAUSE_ROLE on CSM 0x02 from Aragon Agent", CSM0X02, PAUSE_ROLE, AGENT)
+                    .grantRole(
+                        "Grant MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 to Aragon Agent",
+                        CSM0X02,
+                        MANAGE_TOP_UP_QUEUE_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Set the top-up queue limit on CSM 0x02 to 255",
+                        CSM0X02,
+                        abi.encodeCall(ICSModule.setTopUpQueueLimit, (CSM0X02_TOP_UP_QUEUE_LIMIT))
+                    )
+                    .revokeRole(
+                        "Revoke MANAGE_TOP_UP_QUEUE_ROLE on CSM 0x02 from Aragon Agent",
+                        CSM0X02,
+                        MANAGE_TOP_UP_QUEUE_ROLE,
+                        AGENT
+                    )
+            )
+            .forward(
+                "Forward the stVaults sunset calls through Aragon Agent",
+                AGENT,
+                ForwardedCallsBuilderUtils.create(11)
+                    .grantRole(
+                        "Grant REDEMPTION_MASTER_ROLE on VaultHub to VaultsAdapter",
+                        VAULT_HUB,
+                        REDEMPTION_MASTER_ROLE,
+                        VAULTS_ADAPTER
+                    )
+                    .grantPermission(
+                        "Grant STAKING_CONTROL_ROLE on Lido to Aragon Agent", ACL, AGENT, LIDO, STAKING_CONTROL_ROLE
+                    )
+                    .directCall(
+                        "Set the max external ratio on Lido to 0",
+                        LIDO,
+                        abi.encodeCall(ILido.setMaxExternalRatioBP, (MAX_EXTERNAL_RATIO_BP))
+                    )
+                    .revokePermission(
+                        "Revoke STAKING_CONTROL_ROLE on Lido from Aragon Agent", ACL, AGENT, LIDO, STAKING_CONTROL_ROLE
+                    )
+                    .grantRole(
+                        "Grant VAULT_MASTER_ROLE on VaultHub to the stVaults Committee",
+                        VAULT_HUB,
+                        VAULT_MASTER_ROLE,
+                        STVAULTS_COMMITTEE
+                    )
+                    .grantRole(
+                        "Grant REGISTRY_ROLE on OperatorGrid to Aragon Agent", OPERATOR_GRID, REGISTRY_ROLE, AGENT
+                    )
+                    .directCall(
+                        "Set the default tier share limit on OperatorGrid to the uint96 maximum to block new vault connections",
+                        OPERATOR_GRID,
+                        abi.encodeCall(IOperatorGrid.alterTiers, (tierIds, tierParams))
+                    )
+                    .revokeRole(
+                        "Revoke REGISTRY_ROLE on OperatorGrid from Aragon Agent", OPERATOR_GRID, REGISTRY_ROLE, AGENT
+                    )
+                    .grantRole(
+                        "Grant PAUSE_ROLE on PredepositGuarantee to Aragon Agent",
+                        PREDEPOSIT_GUARANTEE,
+                        PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
+                        AGENT
+                    )
+                    .directCall(
+                        "Pause PredepositGuarantee indefinitely",
+                        PREDEPOSIT_GUARANTEE,
+                        abi.encodeCall(IPredepositGuarantee.pauseFor, (PAUSE_INFINITELY))
+                    )
+                    .revokeRole(
+                        "Revoke PAUSE_ROLE on PredepositGuarantee from Aragon Agent",
+                        PREDEPOSIT_GUARANTEE,
+                        PREDEPOSIT_GUARANTEE_PAUSE_ROLE,
+                        AGENT
+                    )
+            )
+            .directCall(
+                "Set time window constraint (14:00 - 23:00 UTC) for Dual Governance Proposal execution",
+                TIME_CONSTRAINTS,
+                abi.encodeCall(ITimeConstraints.checkTimeWithinDayTimeAndEmit, (TIME_WINDOW_FROM, TIME_WINDOW_TO))
+            )
+            .directCall(
+                "Set time constraint (before 2027-01-19 23:00 UTC) for Dual Governance Proposal execution",
+                TIME_CONSTRAINTS,
+                abi.encodeCall(ITimeConstraints.checkTimeBeforeTimestampAndEmit, (EXECUTION_DEADLINE))
+            );
+
+        VoteCallsBuilder memory calls = VoteCallsBuilderUtils.create(VOTE_ITEMS_COUNT)
+            .submitProposal(ITEM_TITLE, DG_PROPOSAL_METADATA, DUAL_GOVERNANCE, proposalCalls);
 
         return calls.removeFactory(
                 "Remove AddMEVBoostRelays EVM script factory 0x00A3D6260f70b1660c8646Ef25D0820EFFd7bE60 from Easy Track",
