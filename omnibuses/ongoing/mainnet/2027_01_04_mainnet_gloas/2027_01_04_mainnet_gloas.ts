@@ -202,6 +202,7 @@ const EXAMPLE_PQ_REGISTRATION_REQUEST = "0x000000000000000000000000000000000000d
 
 const MAINNET_GLOAS_SLOT = 16_179_200n;
 const MAINNET_CAPELLA_SLOT = 6_209_536n;
+const MAINNET_ELECTRA_SLOT = 11_649_024n;
 const SLOTS_PER_HISTORICAL_ROOT = 8192n;
 
 const TIME_WINDOW_FROM = 14 * 3600;
@@ -408,8 +409,12 @@ async function checkModuleVerifierBeforeVote(
   );
   await checkNewVerifierBeforeVote(client, newVerifier);
   assert.isFalse(await isPaused(client, oldVerifier), `Old verifier ${oldVerifier} is paused`);
+  assert.equal(
+    await client.read(contract(gloasAbi, newVerifier), "FIRST_SUPPORTED_SLOT"),
+    MAINNET_ELECTRA_SLOT,
+    `FIRST_SUPPORTED_SLOT of ${newVerifier}`,
+  );
   for (const getter of [
-    "FIRST_SUPPORTED_SLOT",
     "CAPELLA_SLOT",
     "SLOTS_PER_EPOCH",
     "SLOTS_PER_HISTORICAL_ROOT",
@@ -916,6 +921,7 @@ export default Omnibus.create({
 
     const newValidatorExitDelayVerifier = contract(gloasAbi, NEW_VALIDATOR_EXIT_DELAY_VERIFIER);
     assert.equal(await client.read(newValidatorExitDelayVerifier, "CAPELLA_SLOT"), MAINNET_CAPELLA_SLOT);
+    assert.equal(await client.read(newValidatorExitDelayVerifier, "FIRST_SUPPORTED_SLOT"), MAINNET_ELECTRA_SLOT);
     assert.equal(
       await client.read(newValidatorExitDelayVerifier, "SLOTS_PER_HISTORICAL_ROOT"),
       SLOTS_PER_HISTORICAL_ROOT,
@@ -927,7 +933,6 @@ export default Omnibus.create({
       "SECONDS_PER_SLOT",
       "SLOTS_PER_EPOCH",
       "SHARD_COMMITTEE_PERIOD_IN_SECONDS",
-      "FIRST_SUPPORTED_SLOT",
     ] as const) {
       assert.equal(
         await client.read(newValidatorExitDelayVerifier, getter),
